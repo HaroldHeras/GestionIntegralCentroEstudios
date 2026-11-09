@@ -4,20 +4,22 @@
  * Ubicación: DDBB/mySql/mysqlDB.php
  */
 class DatabaseConnection {
-    // Parámetros de configuración local
-    private $host     = 'localhost';
-    private $db_name  = 'gestion_centro_estudios';
-    private $username = 'root';
-    private $password = ''; // Coloca aquí tu clave de MySQL si utilizas MAMP/Laragon con contraseña
-    private $charset  = 'utf8mb4';
 
     /**
      * Crea y retorna una instancia limpia de PDO.
      * Cumple con el requerimiento de manejo controlado de errores mediante bloques try-catch (Req. 4.0).
      */
-    public function connect() {
+    public function connect(): PDO {
+
+
+        $esLocal = getenv('APP_ENV') === 'local';
+
+        $host = $this->config('DB_HOST', 'localhost', $esLocal);
+        $dbName = $this->config('DB_NAME', 'gestion_centro_estudios', $esLocal);
+        $username = $this->config('DB_USER', 'root', $esLocal);
+        $password = $this->config('DB_PASSWORD', '', $esLocal);
         // Configuramos el DSN con el juego de caracteres utf8mb4 (Req. 3.0)
-        $dsn = "mysql:host={$this->host};dbname={$this->db_name};charset={$this->charset}";
+        $dsn = "mysql:host={$host};dbname={$dbName};charset=utf8mb4";
         
         $options = [
             // Lanza excepciones en caso de errores en las consultas SQL
@@ -29,14 +31,39 @@ class DatabaseConnection {
         ];
 
         try {
-            return new PDO($dsn, $this->username, $this->password, $options);
+            return new PDO($dsn, $username, $password, $options);
         } catch (PDOException $e) {
-            // Registramos el error real de forma interna y privada en el servidor
-            error_log("Fallo de conexión en el módulo MySQL: " . $e->getMessage());
-            
-            // Mensaje controlado y seguro para el usuario o cliente
-            die("Error técnico: No se ha podido establecer la comunicación con el sistema escolar.");
+            error_log("Fallo de conexión MySQL: " . $e->getMessage());
+
+            throw new RuntimeException(
+                'No se ha podido conectar con la base de datos.',
+                0,
+                $e
+            );
         }
     }
+
+    private function config(
+        string $nombre,
+        string $valorLocal,
+        bool $esLocal
+    ): string {
+        $valor = getenv($nombre);
+
+        if ($valor !== false) {
+            return $valor;
+        }
+
+        if ($esLocal) {
+            return $valorLocal;
+        }
+
+        throw new RuntimeException(
+            "Falta configurar la variable de entorno: {$nombre}"
+        );
+    }
+
+
+
 }
 

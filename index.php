@@ -1,9 +1,19 @@
 <?php
-// 1. Cargar configuraciones e infraestructura
-require_once 'DDBB/mySql/mysqlDB.php';
-// Nota: Más adelante usaremos un Autoload para no hacer mil requires.
+require_once __DIR__ . '/DDBB/mySql/mysqlDB.php';
+require_once __DIR__ . '/models/Rol.php';
+require_once __DIR__ . '/models/Usuario.php';
+require_once __DIR__ . '/repositories/UsuarioRepository.php';
 
-// 2. Instanciar la base de datos centralizada
-$dbProvider = new DatabaseConnection();
-$pdoConnection = $dbProvider->connect(); // Esta es la dependencia real
+try {
+    $database = new DatabaseConnection();
+    $pdo = $database->connect();
+
+    $usuarioRepository = new UsuarioRepository($pdo);
+
+} catch (Throwable $e) {
+    error_log("Error al iniciar la aplicación: " . $e->getMessage());
+
+    http_response_code(500);
+    exit('Se ha producido un error interno.');
+}
 
