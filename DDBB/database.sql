@@ -23,7 +23,11 @@ CREATE TABLE usuarios (
     
     CONSTRAINT PK_usuarios PRIMARY KEY (id_usuario),
     CONSTRAINT UQ_usuarios_nombre UNIQUE (nombre_usuario),
-    CONSTRAINT UQ_usuarios_email UNIQUE (email)
+    CONSTRAINT UQ_usuarios_email UNIQUE (email),
+    CONSTRAINT chk_usuario_nombre_sin_arroba
+        CHECK (nombre_usuario NOT LIKE '%@%'),
+    CONSTRAINT chk_email_con_arroba
+        CHECK (email LIKE '%@%')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================
