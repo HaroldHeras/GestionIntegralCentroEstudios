@@ -38,16 +38,54 @@ class UsuarioRepository{
 
     public function actualizar(Usuario $usuario): void
     {
+
+        if ($usuario->getIdUsuario() === null) {
+            throw new InvalidArgumentException(
+                "No se puede actualizar un usuario sin identificador"
+            );
+        }
+
+        if ($this->buscarPorId($usuario->getIdUsuario()) === null) {
+            throw new RuntimeException(
+                "No se puede actualizar un usuario que no existe en la base de datos"
+            );
+        }
          
-        $stmt = $this->pdo->prepare("UPDATE usuarios SET nombre_usuario = :nombre, email = :email, password_hash = :passwordHash, rol = :rol, activo = :activo, actualizado_en = NOW() WHERE id_usuario = :id");
+        $stmt = $this->pdo->prepare("UPDATE usuarios SET nombre_usuario = :nombre, email = :email, rol = :rol, activo = :activo WHERE id_usuario = :id");
         $stmt->bindValue(':nombre', $usuario->getNombreUsuario(), PDO::PARAM_STR);
         $stmt->bindValue(':email', $usuario->getEmail(), PDO::PARAM_STR);
-        $stmt->bindValue(':passwordHash', $usuario->getPasswordHash(), PDO::PARAM_STR);
         $stmt->bindValue(':rol', $usuario->getRol()->value, PDO::PARAM_STR);
         $stmt->bindValue(':activo', $usuario->estaActivo(), PDO::PARAM_BOOL);
         $stmt->bindValue(':id', $usuario->getIdUsuario(), PDO::PARAM_INT);
         $stmt->execute();
         
+    }
+
+    public function actualizarPasswordHash(int $idUsuario,string $passwordHash): void 
+    {
+
+        if ($idUsuario <= 0) {
+            throw new InvalidArgumentException(
+                "El identificador del usuario debe ser positivo"
+            );
+        }
+
+        if ($passwordHash === '') {
+            throw new InvalidArgumentException(
+                'El hash no puede estar vacío'
+            );
+        }
+
+         if ($this->buscarPorId($idUsuario) === null) {
+            throw new RuntimeException(
+                "No se puede actualizar un usuario que no existe en la base de datos"
+            );
+        }
+
+        $stmt = $this->pdo->prepare("UPDATE usuarios SET password_hash = :passwordHash WHERE id_usuario = :id");
+        $stmt->bindValue(':passwordHash', $passwordHash, PDO::PARAM_STR);
+        $stmt->bindValue(':id', $idUsuario, PDO::PARAM_INT);
+        $stmt->execute();
     }
 
     public function buscarPorId(int $id): ?Usuario
@@ -64,13 +102,13 @@ class UsuarioRepository{
             }
 
                 
-            return $this->hidratarUsuario($data);
-                
-
-                
+            return $this->hidratarUsuario($data);                
            
         
     }
+
+
+   
 
     public function buscarPorIdentificador(string $identificador): ?Usuario 
     {
