@@ -22,8 +22,21 @@ class UsuarioRepository{
         $stmt->bindValue(':passwordHash', $usuario->getPasswordHash(), PDO::PARAM_STR);
         $stmt->bindValue(':rol', $usuario->getRol()->value, PDO::PARAM_STR);
         $stmt->bindValue(':activo', $usuario->estaActivo(), PDO::PARAM_BOOL);
-        $stmt->execute();
+        try {
+            $stmt->execute();
 
+        } catch (PDOException $e) {
+
+            if (($e->errorInfo[1] ?? null) === 1062) {
+                throw new UsuarioDuplicadoException(
+                    "El nombre de usuario o el correo electrónico ya están registrados.",
+                    0,
+                    $e
+                );
+            }
+
+            throw $e;
+        }
         $idGenerado = (int) $this->pdo->lastInsertId();
 
         $usuarioRegistrado = $this->buscarPorId($idGenerado);
