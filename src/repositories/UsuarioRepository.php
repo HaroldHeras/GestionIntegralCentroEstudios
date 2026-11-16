@@ -1,7 +1,17 @@
 <?php
 
 
+namespace App\repositories;
 
+use App\models\Usuario;
+use App\models\Rol;
+use App\exceptions\UsuarioDuplicadoException;
+
+use PDO;
+use PDOException;
+use DateTimeImmutable;
+use RuntimeException;
+use InvalidArgumentException;
 
 class UsuarioRepository{
 

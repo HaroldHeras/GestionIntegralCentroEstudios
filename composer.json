@@ -1,0 +1,13 @@
+{
+    "name": "harold/centro-estudios",
+    "description": "CRM para la gestión de un centro de estudios",
+    "type": "project",
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/"
+        }
+    },
+    "require": {
+        "php": "^8.3"
+    }
+}

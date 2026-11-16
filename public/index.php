@@ -1,9 +1,9 @@
 <?php
-require_once __DIR__ . '/DDBB/mySql/mysqlDB.php';
-require_once __DIR__ . '/models/Rol.php';
-require_once __DIR__ . '/models/Usuario.php';
-require_once __DIR__ . '/repositories/UsuarioRepository.php';
-require_once __DIR__ . '/services/UsuarioService.php';
+require_once __DIR__ . '/../vendor/autoload.php';
+
+use App\infraestructura\database\DatabaseConnection;
+use App\repositories\UsuarioRepository;
+use App\services\UsuarioService;
 
 try {
     $database = new DatabaseConnection();

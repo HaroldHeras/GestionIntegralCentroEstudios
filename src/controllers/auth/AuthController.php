@@ -1,11 +1,13 @@
 <?php
+
+namespace App\controllers\auth;
 /**
  * Controlador encargado de la autenticación de usuarios (Login y Logout).
  * Ubicación: controllers/authAuthController.php
  */
 
 // Importamos el modelo que necesita este controlador
-require_once 'models/Usuario.php';
+use App\models\Usuario;
 
 class AuthController {
     private $usuarioModel;

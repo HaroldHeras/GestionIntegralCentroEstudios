@@ -1,4 +1,12 @@
 <?php
+
+
+
+namespace App\infraestructura\database;
+
+use PDO;
+use PDOException;
+use RuntimeException;
 /**
  * Clase encargada de la configuración y entrega de la conexión PDO para MySQL.
  * Ubicación: DDBB/mySql/mysqlDB.php

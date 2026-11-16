@@ -1,5 +1,20 @@
 <?php
 
+
+namespace App\services;
+
+use App\models\Usuario;
+use App\models\Rol;
+use App\repositories\UsuarioRepository;
+
+use App\exceptions\UsuarioDuplicadoException;
+use App\exceptions\UsuarioNoAutenticadoException;
+use App\exceptions\OperacionNoAutorizadaException;
+
+use PDO;
+use Throwable;
+use InvalidArgumentException;
+
 class UsuarioService
 {
     public function __construct(
@@ -9,12 +24,48 @@ class UsuarioService
 
     }
 
-    public function registrarUsuario(
+    public function registrarProfesor(
+        int $idUsuarioActual,
         string $nombreUsuario,
         string $email,
         string $password
     ): Usuario {
 
+
+        return $this->registrarUsuario($idUsuarioActual, $nombreUsuario, $email, $password, Rol::Profesor);
+
+    }
+
+
+    public function registrarAdministrador(
+        int $idUsuarioActual,
+        string $nombreUsuario,
+        string $email,
+        string $password
+    ): Usuario {
+        
+        return $this->registrarUsuario($idUsuarioActual, $nombreUsuario, $email, $password, Rol::Administrador);
+    }
+
+
+
+    private function registrarUsuario(
+        int $idUsuarioActual,
+        string $nombreUsuario,
+        string $email,
+        string $password,
+        Rol $rol
+    ): Usuario {
+        
+        $usuarioActual = $this->usuarioRepository->buscarPorId($idUsuarioActual);
+
+        if ($usuarioActual === null || !$usuarioActual->estaActivo()) {
+            throw new UsuarioNoAutenticadoException("Usuario inexistente o inactivo.");
+        }
+
+        if ($usuarioActual->getRol() !== Rol::Administrador) {
+            throw new OperacionNoAutorizadaException("No tienes permisos para registrar a un nuevo usuario.");
+        }
 
         $nombreUsuario = trim($nombreUsuario);
         $email = trim($email);
@@ -60,7 +111,9 @@ class UsuarioService
         $usuario = new Usuario(
             nombreUsuario: $nombreUsuario,
             email: $email,
-            passwordHash: $passwordHash
+            passwordHash: $passwordHash,
+            rol: $rol
+
         );
 
         try {
