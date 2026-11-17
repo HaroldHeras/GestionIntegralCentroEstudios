@@ -157,6 +157,13 @@ class UsuarioRepository{
     }
 
 
+    public function contarUsuarios(): int
+    {
+        $stmt = $this->pdo->query("SELECT COUNT(*) FROM usuarios");
+        return (int) $stmt->fetchColumn();
+    }
+
+
     private function hidratarUsuario(array $data): Usuario
     {
         return new Usuario(
