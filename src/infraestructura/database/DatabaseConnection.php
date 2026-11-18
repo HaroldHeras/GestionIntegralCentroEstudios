@@ -20,7 +20,7 @@ class DatabaseConnection {
     public function connect(): PDO {
 
 
-        $esLocal = getenv('APP_ENV') === 'local';
+        $esLocal = ($_ENV['APP_ENV'] ?? null) === 'local';
 
         $host = $this->config('DB_HOST', 'localhost', $esLocal);
         $dbName = $this->config('DB_NAME', 'gestion_centro_estudios', $esLocal);
@@ -56,7 +56,7 @@ class DatabaseConnection {
         string $valorLocal,
         bool $esLocal
     ): string {
-        $valor = getenv($nombre);
+        $valor = $_ENV[$nombre] ?? false;
 
         if ($valor !== false) {
             return $valor;

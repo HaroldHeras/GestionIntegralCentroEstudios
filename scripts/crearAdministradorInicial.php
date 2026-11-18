@@ -13,6 +13,8 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require_once __DIR__ . '/../vendor/autoload.php';
+$dotenv = Dotenv\Dotenv::createImmutable(dirname(__DIR__));
+$dotenv->safeLoad();
 
 // 2. Recuperar las variables de entorno.
 $env = [
@@ -24,7 +26,7 @@ $env = [
 $valores = [];
 
 foreach ($env as $var) {
-    $valor = getenv($var);
+    $valor = $_ENV[$var] ?? false;
 
     if ($valor === false || trim($valor) === '') {
         fwrite(

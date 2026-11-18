@@ -8,6 +8,7 @@
         }
     },
     "require": {
-        "php": "^8.3"
+        "php": "^8.3",
+        "vlucas/phpdotenv": "^5.8"
     }
 }
