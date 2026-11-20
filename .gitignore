@@ -1,3 +1,7 @@
 Proyecto_centro_de_estudios.pdf
 .env
 /vendor/
+
+scripts/probarAuthService.php
+
+scripts/probarConexion.php
