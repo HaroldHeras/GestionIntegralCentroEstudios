@@ -5,6 +5,7 @@ namespace App\services;
 use App\models\Usuario;
 use App\repositories\UsuarioRepository;
 use App\exceptions\CredencialesInvalidasException;
+use App\exceptions\UsuarioNoAutenticadoException;
 
 
 
@@ -45,6 +46,23 @@ class AuthService
             }
 
             return $usuario;
+
+    }
+
+
+    public function obtenerUsuarioAutenticado(int $idUsuario): Usuario
+    {
+       
+            $usuario = $this->usuarioRepository->buscarPorId($idUsuario);
+
+            if ($usuario === null || !$usuario->estaActivo()) {
+                throw new UsuarioNoAutenticadoException(
+                    "No se ha encontrado un usuario activo o autenticado."
+                );
+            }
+       
+
+        return $usuario;
 
     }
 }
