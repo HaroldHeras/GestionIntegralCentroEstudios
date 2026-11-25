@@ -31,6 +31,10 @@ try {
         session_start();
     }
 
+    if (!isset($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
     // 4. Inicializar las dependencias.
     $database = new DatabaseConnection();
     $pdo = $database->connect();
@@ -74,6 +78,8 @@ switch ($pagina) {
 
     case 'login':
 
+        
+
         if ($metodo === 'GET') {
             $idUsuario = $_SESSION['id_usuario'] ?? null;
             $error_message = $_SESSION['flash_error'] ?? null;
@@ -83,7 +89,6 @@ switch ($pagina) {
             if (is_int($idUsuario) && $idUsuario > 0) {
                 try {
                     $authService->obtenerUsuarioAutenticado($idUsuario);
-
                     // Ya tiene una sesión válida.
                     header('Location: index.php?page=dashboard');
                     exit;
@@ -104,6 +109,18 @@ switch ($pagina) {
             require __DIR__ . '/../views/auth/login.php';
 
         } elseif ($metodo === 'POST') {
+            $tokenSesion = $_SESSION['csrf_token'] ?? null;
+            $tokenFormulario = $_POST['csrf_token'] ?? null;
+
+            if (
+                !is_string($tokenSesion) ||
+                !is_string($tokenFormulario) ||
+                $tokenSesion === '' ||
+                !hash_equals($tokenSesion, $tokenFormulario)
+            ) {
+                http_response_code(403);
+                exit('Solicitud no válida.');
+            }
             $authController->login();
 
         } else {
@@ -150,8 +167,33 @@ switch ($pagina) {
         }
 
         // Solo llegamos aquí si el usuario está autenticado y activo.
-        echo 'Bienvenido, '
-            . htmlspecialchars($usuario->getNombreUsuario(), ENT_QUOTES, 'UTF-8');
+        require __DIR__ . '/../views/dashboard.php';      
+
+        break;
+
+
+    case 'logout':
+
+        if ($metodo !== 'POST') {
+            header('Allow: POST');
+            http_response_code(405);
+            exit('Método HTTP no permitido.');
+        }
+
+        $tokenSesion = $_SESSION['csrf_token'] ?? null;
+        $tokenFormulario = $_POST['csrf_token'] ?? null;
+
+        if (
+            !is_string($tokenSesion) ||
+            !is_string($tokenFormulario) ||
+            $tokenSesion === '' ||
+            !hash_equals($tokenSesion, $tokenFormulario)
+        ) {
+            http_response_code(403);
+            exit('Solicitud no válida.');
+        }
+
+        $authController->logout();
 
         break;
 
