@@ -38,9 +38,18 @@ $csrfToken = $_SESSION['csrf_token'] ?? '';
                 </p>
 
                 <?php if (!empty($error_message)): ?>
-                    <div class="alert alert-danger" role="alert">
+                    <div id="error-alert" class="alert alert-danger" role="alert">
                         <?= htmlspecialchars($error_message, ENT_QUOTES, 'UTF-8') ?>
                     </div>
+
+                    <script>
+                        setTimeout(() => {
+                            const alertElement = document.getElementById('error-alert');
+                            if (alertElement) {
+                                alertElement.remove();
+                            }
+                        }, 5000);
+                    </script>
                 <?php endif; ?>
 
                 <form

@@ -7,11 +7,16 @@ use App\repositories\UsuarioRepository;
 use App\services\UsuarioService;
 use App\services\AuthService;
 use App\controllers\auth\AuthController;
+use App\middlewares\AuthMiddleware;
 use App\exceptions\UsuarioNoAutenticadoException;
+use App\exceptions\CsrfTokenInvalidoException;
+use App\services\CsrfService;
+use App\middlewares\CsrfMiddleware;
 
 // 1. Cargar variables de entorno.
 $dotenv = Dotenv\Dotenv::createImmutable(dirname(__DIR__));
 $dotenv->safeLoad();
+
 
 // 2. Configurar las sesiones.
 ini_set('session.use_strict_mode', '1');
@@ -26,14 +31,22 @@ session_set_cookie_params([
 ]);
 
 try {
+
+    $csrfService = new CsrfService();
+    $csrfMiddleware = new CsrfMiddleware($csrfService);
+
     // 3. Iniciar o recuperar sesión.
     if (session_status() === PHP_SESSION_NONE) {
         session_start();
     }
 
-    if (!isset($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-}
+    if (
+        !isset($_SESSION['csrf_token']) ||
+        !is_string($_SESSION['csrf_token']) ||
+        $_SESSION['csrf_token'] === ''
+    ) {
+        $_SESSION['csrf_token'] = $csrfService->generarToken();
+    }
 
     // 4. Inicializar las dependencias.
     $database = new DatabaseConnection();
@@ -44,6 +57,7 @@ try {
 
     $authService = new AuthService($usuarioRepository);
     $authController = new AuthController($authService);
+    $authMiddleware = new AuthMiddleware($authService);
 
 } catch (Throwable $e) {
     error_log("Error al iniciar la aplicación: " . $e->getMessage());
@@ -83,44 +97,30 @@ switch ($pagina) {
         if ($metodo === 'GET') {
             $idUsuario = $_SESSION['id_usuario'] ?? null;
             $error_message = $_SESSION['flash_error'] ?? null;
-            unset($_SESSION['flash_error']);
-            
+            unset($_SESSION['flash_error']);            
 
-            if (is_int($idUsuario) && $idUsuario > 0) {
-                try {
-                    $authService->obtenerUsuarioAutenticado($idUsuario);
-                    // Ya tiene una sesión válida.
-                    header('Location: index.php?page=dashboard');
-                    exit;
+            try {
+                $authMiddleware->exigirAutenticacion($idUsuario);
 
-                } catch (UsuarioNoAutenticadoException $e) {
-                    // Su usuario ya no existe o está desactivado.
-                    unset($_SESSION['id_usuario']);
-                     $error_message = 'Tu sesión ya no es válida. Vuelve a iniciar sesión.';
-                }
-            }elseif ($idUsuario !== null) {
-                // Existe un identificador, pero su formato no es válido.
+                header('Location: index.php?page=dashboard');
+                exit;
+
+            } catch (UsuarioNoAutenticadoException $e) {
                 unset($_SESSION['id_usuario']);
-
-                $error_message = 'Tu sesión ya no es válida.';
             }
 
             // Si no tiene una sesión válida, mostramos el formulario.
             require __DIR__ . '/../views/auth/login.php';
 
         } elseif ($metodo === 'POST') {
-            $tokenSesion = $_SESSION['csrf_token'] ?? null;
-            $tokenFormulario = $_POST['csrf_token'] ?? null;
-
-            if (
-                !is_string($tokenSesion) ||
-                !is_string($tokenFormulario) ||
-                $tokenSesion === '' ||
-                !hash_equals($tokenSesion, $tokenFormulario)
-            ) {
+            
+            try {
+                $csrfMiddleware->exigirTokenValido($_SESSION['csrf_token'] ?? null, $_POST['csrf_token'] ?? null);
+            } catch (CsrfTokenInvalidoException $e) {
                 http_response_code(403);
                 exit('Solicitud no válida.');
             }
+            $_SESSION['csrf_token'] = $csrfService->generarToken();
             $authController->login();
 
         } else {
@@ -141,30 +141,17 @@ switch ($pagina) {
 
         $idUsuario = $_SESSION['id_usuario'] ?? null;
 
-        if (!is_int($idUsuario) || $idUsuario <= 0) {
-            if ($idUsuario !== null) {
-                unset($_SESSION['id_usuario']);
-
-                $_SESSION['flash_error'] = 'Tu sesión ya no es válida. Vuelve a iniciar sesión.';
-            }
-
-            header('Location: index.php?page=login');
-            exit;
-        }
-
-        try {
-            $usuario = $authService->obtenerUsuarioAutenticado($idUsuario);
-
-        } catch (UsuarioNoAutenticadoException $e) {
-            // El usuario ya no tiene una autenticación válida.
+        try{
+        
+            $usuario = $authMiddleware->exigirAutenticacion($idUsuario);
+        }catch (UsuarioNoAutenticadoException $e) {
             unset($_SESSION['id_usuario']);
-
-            // Mensaje para mostrar en la próxima petición.
             $_SESSION['flash_error'] = 'Tu sesión ya no es válida. Vuelve a iniciar sesión.';
-
             header('Location: index.php?page=login');
             exit;
         }
+
+        
 
         // Solo llegamos aquí si el usuario está autenticado y activo.
         require __DIR__ . '/../views/dashboard.php';      
@@ -180,15 +167,9 @@ switch ($pagina) {
             exit('Método HTTP no permitido.');
         }
 
-        $tokenSesion = $_SESSION['csrf_token'] ?? null;
-        $tokenFormulario = $_POST['csrf_token'] ?? null;
-
-        if (
-            !is_string($tokenSesion) ||
-            !is_string($tokenFormulario) ||
-            $tokenSesion === '' ||
-            !hash_equals($tokenSesion, $tokenFormulario)
-        ) {
+        try {
+            $csrfMiddleware->exigirTokenValido($_SESSION['csrf_token'] ?? null, $_POST['csrf_token'] ?? null);
+        } catch (CsrfTokenInvalidoException $e) {
             http_response_code(403);
             exit('Solicitud no válida.');
         }
