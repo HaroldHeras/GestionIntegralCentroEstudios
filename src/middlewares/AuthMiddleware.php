@@ -5,6 +5,8 @@ namespace App\middlewares;
 use App\services\AuthService;
 use App\models\Usuario;
 use App\exceptions\UsuarioNoAutenticadoException;
+use App\models\Rol;
+use App\exceptions\OperacionNoAutorizadaException;
 
 class AuthMiddleware
 {
@@ -23,6 +25,22 @@ class AuthMiddleware
         }
 
         return $this->authService->obtenerUsuarioAutenticado($idUsuario);
+    }
+
+
+    public function exigirRol(
+        mixed $idUsuario,
+        Rol $rolRequerido
+    ): Usuario {
+        $usuario = $this->exigirAutenticacion($idUsuario);
+
+        $rolUsuario = $usuario->getRol();
+
+        if($rolRequerido!==$rolUsuario){
+            throw new OperacionNoAutorizadaException('Acceso denegado a esta petición');
+        }
+
+        return $usuario;
     }
 
 

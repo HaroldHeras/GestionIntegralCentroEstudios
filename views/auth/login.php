@@ -48,7 +48,7 @@ $csrfToken = $_SESSION['csrf_token'] ?? '';
                             if (alertElement) {
                                 alertElement.remove();
                             }
-                        }, 5000);
+                        }, 10000);
                     </script>
                 <?php endif; ?>
 

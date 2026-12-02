@@ -163,6 +163,36 @@ class UsuarioRepository{
         return (int) $stmt->fetchColumn();
     }
 
+    /**
+     * @return Usuario[]
+     */
+    public function buscarTodos(): array
+    {
+        $stmt = $this->pdo->query(
+            "SELECT * FROM usuarios ORDER BY nombre_usuario ASC"
+        );
+
+        $resultados = $stmt->fetchAll();
+        $usuariosArray = [];
+
+        foreach ($resultados as $fila) {
+            $usuariosArray[] = $this->hidratarUsuario($fila); 
+        }
+
+        return $usuariosArray;
+
+
+    }
+
+
+    public function contarAdministradoresActivos(): int
+    {
+        $stmt = $this->pdo->query(
+            "SELECT COUNT(*) FROM usuarios WHERE rol = 'administrador' AND activo = 1"
+        );
+        return (int) $stmt->fetchColumn();
+    }
+
 
     private function hidratarUsuario(array $data): Usuario
     {

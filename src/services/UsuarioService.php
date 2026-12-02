@@ -132,4 +132,26 @@ class UsuarioService
 
     }
 
+
+    /**
+     * Devuelve los usuarios del sistema si el solicitante
+     * tiene permisos de administrador.
+     *
+     * @return Usuario[]
+     */
+    public function listarUsuarios(Usuario $usuarioSolicitante): array
+    {
+        
+        if (!$usuarioSolicitante->estaActivo()) {
+            throw new UsuarioNoAutenticadoException("Usuario inexistente o inactivo.");
+        }
+
+        if ($usuarioSolicitante->getRol() !== Rol::Administrador) {
+            throw new OperacionNoAutorizadaException("No tienes permisos para listar usuarios.");
+        }
+
+        return $this->usuarioRepository->buscarTodos();
+    }
+
+
 }  

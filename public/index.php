@@ -12,6 +12,9 @@ use App\exceptions\UsuarioNoAutenticadoException;
 use App\exceptions\CsrfTokenInvalidoException;
 use App\services\CsrfService;
 use App\middlewares\CsrfMiddleware;
+use App\models\Rol;
+use App\exceptions\OperacionNoAutorizadaException;
+use App\controllers\usuarios\UsuarioController;
 
 // 1. Cargar variables de entorno.
 $dotenv = Dotenv\Dotenv::createImmutable(dirname(__DIR__));
@@ -54,6 +57,7 @@ try {
 
     $usuarioRepository = new UsuarioRepository($pdo);
     $usuarioService = new UsuarioService($usuarioRepository, $pdo);
+    $usuarioController = new UsuarioController($usuarioService);
 
     $authService = new AuthService($usuarioRepository);
     $authController = new AuthController($authService);
@@ -151,12 +155,107 @@ switch ($pagina) {
             exit;
         }
 
-        
+        $error_message = $_SESSION['flash_error'] ?? null;
+        unset($_SESSION['flash_error']);
+
 
         // Solo llegamos aquí si el usuario está autenticado y activo.
         require __DIR__ . '/../views/dashboard.php';      
 
         break;
+
+
+    case 'usuarios':
+        
+        if ($metodo !== 'GET') {
+            header('Allow: GET');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        $idUsuario = $_SESSION['id_usuario'] ?? null;
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $idUsuario,
+                Rol::Administrador
+            );
+
+            $usuarioController->listar($usuario);
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+            $_SESSION['flash_error'] = 'Tu sesión ya no es válida. Vuelve a iniciar sesión.';
+
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            $_SESSION['flash_error'] =
+                'No tienes permisos para realizar esta acción.';
+
+            header('Location: index.php?page=dashboard');
+            exit;
+        }
+        
+        break;
+
+
+
+    case 'usuarios-crear':
+
+        if (!in_array($metodo, ['GET', 'POST'], true)) {
+            header('Allow: GET, POST');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        $idUsuario = $_SESSION['id_usuario'] ?? null;
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $idUsuario,
+                Rol::Administrador
+            );
+
+            if ($metodo === 'GET') {
+
+                $usuarioController->mostrarFormularioCrear();
+
+            } else {
+
+                $csrfMiddleware->exigirTokenValido(
+                    $_SESSION['csrf_token'] ?? null,
+                    $_POST['csrf_token'] ?? null
+                );
+
+                $usuarioController->crear($usuario);
+            }
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            $_SESSION['flash_error'] =
+                'No tienes permisos para realizar esta acción.';
+
+            header('Location: index.php?page=dashboard');
+            exit;
+
+        } catch (CsrfTokenInvalidoException $e) {
+
+            http_response_code(403);
+            exit('Solicitud no válida.');
+        }
+
+        break;
+
 
 
     case 'logout':

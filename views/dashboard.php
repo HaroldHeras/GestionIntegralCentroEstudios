@@ -8,6 +8,11 @@
 <body>
     <h1>Bienvenido al Dashboard</h1>
     <p>Usuario autenticado: <?= htmlspecialchars($usuario->getNombreUsuario(), ENT_QUOTES, 'UTF-8') ?></p>
+    <?php if (!empty($error_message)): ?>
+        <p role="alert" style="color: red;">
+            <?= htmlspecialchars($error_message, ENT_QUOTES, 'UTF-8') ?>
+        </p>
+    <?php endif; ?>
     <form method="POST" action="index.php?page=logout">
 
         <input
