@@ -53,9 +53,24 @@ class Usuario
         return $this->nombreUsuario;
     }
 
+    public function cambiarNombreUsuario(string $nombre): void
+    {
+        $this->nombreUsuario = $nombre;
+    }
+
     public function getEmail(): string
     {
         return $this->email;
+    }
+
+    public function cambiarEmail(string $email): void
+    {
+        $this->email = $email;
+    }
+
+    public function cambiarRol(Rol $rol): void
+    {
+        $this->rol = $rol;
     }
 
     public function getPasswordHash(): string

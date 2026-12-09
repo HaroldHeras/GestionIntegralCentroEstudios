@@ -5,6 +5,8 @@ namespace App\controllers\usuarios;
 use App\services\UsuarioService;
 use App\models\Usuario;
 use App\exceptions\UsuarioDuplicadoException;
+use App\models\Rol;
+
 
 class UsuarioController
 {
@@ -19,6 +21,8 @@ class UsuarioController
             $usuarioSolicitante
         );
 
+        $success_message = $_SESSION['flash_success'] ?? null;
+        unset($_SESSION['flash_success']);
         require __DIR__ . '/../../../views/usuarios/usuarios.php';
     }
 
@@ -87,6 +91,85 @@ class UsuarioController
 
         header('Location: index.php?page=usuarios');
         exit();
+    }
+
+    public function mostrarFormularioEditar(
+        Usuario $solicitante,
+        int $idUsuario
+    ): void {
+
+        $usuarioEditar = $this->usuarioService
+            ->obtenerUsuarioParaEditar($solicitante, $idUsuario);
+
+        $error_message = $_SESSION['flash_error'] ?? null;
+        unset($_SESSION['flash_error']);
+        require __DIR__ . '/../../../views/usuarios/editar.php';
+    }
+
+
+    public function editar(
+        Usuario $solicitante,
+        int $idUsuarioEditar
+    ): void {
+
+        try {
+            $inputs = [
+                'nombre_usuario' => $_POST['nombre_usuario'] ?? null,
+                'email' => $_POST['email'] ?? null,
+                'rol' => $_POST['rol'] ?? null
+            ];
+
+            foreach ($inputs as $campo => $valor) {
+                if (!is_string($valor)) {
+                    throw new \InvalidArgumentException(
+                        "El campo {$campo} no es válido."
+                    );
+                }
+            }
+
+            $rol = Rol::tryFrom($inputs['rol']);
+
+            if ($rol === null) {
+                throw new \InvalidArgumentException(
+                    'El rol seleccionado no es válido.'
+                );
+            }
+
+            // Una casilla desmarcada no se envía en POST.
+            $activoRecibido = $_POST['activo'] ?? null;
+
+            if ($activoRecibido !== null && $activoRecibido !== '1') {
+                throw new \InvalidArgumentException(
+                    'Estado de usuario no válido.'
+                );
+            }
+
+            $activo = $activoRecibido === '1';
+
+            $this->usuarioService->actualizarUsuario(
+                $solicitante->getIdUsuario(),
+                $idUsuarioEditar,
+                $inputs['nombre_usuario'],
+                $inputs['email'],
+                $rol,
+                $activo
+            );
+
+        } catch (\InvalidArgumentException | UsuarioDuplicadoException $e) {
+
+            $_SESSION['flash_error'] = $e->getMessage();
+
+            header(
+                'Location: index.php?page=usuarios-editar&id='
+                . $idUsuarioEditar
+            );
+            exit;
+        }
+
+        $_SESSION['flash_success'] = 'Usuario actualizado correctamente.';
+
+        header('Location: index.php?page=usuarios');
+        exit;
     }
 
 

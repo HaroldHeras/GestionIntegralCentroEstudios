@@ -1,31 +1,115 @@
+
+<?php
+$flashError = $_SESSION['flash_error'] ?? null;
+$flashSuccess = $_SESSION['flash_success'] ?? null;
+
+unset($_SESSION['flash_error'], $_SESSION['flash_success']);
+?>
+
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard</title>
+    <title>Dashboard | CRM Educativo</title>
+
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
 </head>
-<body>
-    <h1>Bienvenido al Dashboard</h1>
-    <p>Usuario autenticado: <?= htmlspecialchars($usuario->getNombreUsuario(), ENT_QUOTES, 'UTF-8') ?></p>
-    <?php if (!empty($error_message)): ?>
-        <p role="alert" style="color: red;">
-            <?= htmlspecialchars($error_message, ENT_QUOTES, 'UTF-8') ?>
-        </p>
+
+<body class="bg-light">
+
+<nav class="navbar navbar-dark bg-dark">
+    <div class="container">
+        <a class="navbar-brand" href="index.php?page=dashboard">
+            CRM Educativo
+        </a>
+
+        <form method="POST" action="index.php?page=logout" class="mb-0">
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+            >
+
+            <button type="submit" class="btn btn-outline-light btn-sm">
+                Cerrar sesión
+            </button>
+        </form>
+    </div>
+</nav>
+
+<main class="container py-5">
+
+    <h1 class="h3 mb-4">Panel de control</h1>
+
+    <?php if ($flashError): ?>
+        <div class="alert alert-danger" role="alert">
+            <?= htmlspecialchars($flashError, ENT_QUOTES, 'UTF-8') ?>
+        </div>
     <?php endif; ?>
-    <form method="POST" action="index.php?page=logout">
 
-        <input
-            type="hidden"
-            name="csrf_token"
-            value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-        >
+    <?php if ($flashSuccess): ?>
+        <div class="alert alert-success" role="status">
+            <?= htmlspecialchars($flashSuccess, ENT_QUOTES, 'UTF-8') ?>
+        </div>
+    <?php endif; ?>
 
-        <button type="submit">
-            Cerrar sesión
-        </button>
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <h2 class="h5">Bienvenido al CRM</h2>
 
-    </form>
-        
+            <p class="mb-1">
+                Usuario:
+                <strong>
+                    <?= htmlspecialchars($usuario->getNombreUsuario(), ENT_QUOTES, 'UTF-8') ?>
+                </strong>
+            </p>
+
+            <p class="mb-0">
+                Rol:
+                <span class="badge bg-primary">
+                    <?= htmlspecialchars(ucfirst($usuario->getRol()->value), ENT_QUOTES, 'UTF-8') ?>
+                </span>
+            </p>
+        </div>
+    </div>
+
+    <?php if ($usuario->getRol() === \App\models\Rol::Administrador): ?>
+
+        <div class="row g-4">
+
+            <div class="col-md-6 col-lg-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <h2 class="h5">Usuarios</h2>
+                        <p class="text-muted">
+                            Gestiona usuarios, roles y estados.
+                        </p>
+
+                        <a
+                            href="index.php?page=usuarios"
+                            class="btn btn-primary"
+                        >
+                            Gestionar usuarios
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    <?php else: ?>
+
+        <div class="alert alert-info">
+            Has iniciado sesión como profesor.
+        </div>
+
+    <?php endif; ?>
+
+</main>
+
 </body>
 </html>

@@ -257,6 +257,84 @@ switch ($pagina) {
         break;
 
 
+    case 'usuarios-editar':
+
+        if (!in_array($metodo, ['GET', 'POST'], true)) {
+            header('Allow: GET, POST');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        $idRecibido = $metodo === 'GET'
+            ? ($_GET['id'] ?? null)
+            : ($_POST['id_usuario'] ?? null);
+
+        $idUsuarioEditar = filter_var(
+            $idRecibido,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+
+        if ($idUsuarioEditar === false || $idUsuarioEditar === null) {
+            http_response_code(400);
+            exit('Identificador no válido.');
+        }
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Administrador
+            );
+
+            if ($metodo === 'GET') {
+
+                $usuarioController->mostrarFormularioEditar(
+                    $usuario,
+                    $idUsuarioEditar
+                );
+
+            } else {
+
+                $csrfMiddleware->exigirTokenValido(
+                    $_SESSION['csrf_token'] ?? null,
+                    $_POST['csrf_token'] ?? null
+                );
+
+                $usuarioController->editar(
+                    $usuario,
+                    $idUsuarioEditar
+                );
+            }
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            $_SESSION['flash_error'] =
+                'No tienes permisos para realizar esta acción.';
+
+            header('Location: index.php?page=dashboard');
+            exit;
+
+        } catch (CsrfTokenInvalidoException $e) {
+
+            http_response_code(403);
+            exit('Solicitud no válida.');
+
+        } catch (\InvalidArgumentException $e) {
+
+            http_response_code(404);
+            exit('Usuario no encontrado.');
+        }
+
+        break;
+
+
 
     case 'logout':
 
@@ -276,6 +354,10 @@ switch ($pagina) {
         $authController->logout();
 
         break;
+
+    
+    
+
 
     default:
         http_response_code(404);

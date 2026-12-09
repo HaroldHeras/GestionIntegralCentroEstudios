@@ -154,4 +154,177 @@ class UsuarioService
     }
 
 
+    public function actualizarUsuario(
+        int $idSolicitante,
+        int $idUsuarioModificar,
+        string $nombreUsuario,
+        string $email,
+        Rol $nuevoRol,
+        bool $nuevoEstado
+    ): Usuario {
+
+        $nombreUsuario = trim($nombreUsuario);
+        $email = trim($email);
+
+        if (
+            $nombreUsuario === '' ||
+            mb_strlen($nombreUsuario) > 50 ||
+            str_contains($nombreUsuario, '@')
+        ) {
+            throw new \InvalidArgumentException(
+                'Nombre de usuario no válido.'
+            );
+        }
+
+        if (
+            mb_strlen($email) > 150 ||
+            !filter_var($email, FILTER_VALIDATE_EMAIL)
+        ) {
+            throw new \InvalidArgumentException(
+                'Correo electrónico no válido.'
+            );
+        }
+
+        // Bloqueo compartido por las operaciones que modifican
+        // el número de administradores activos.
+        $bloqueo = $this->pdo->query(
+            "SELECT GET_LOCK('crm_modificar_administradores', 10)"
+        )->fetchColumn();
+
+        if ((int) $bloqueo !== 1) {
+            throw new \RuntimeException(
+                'No se ha podido obtener el bloqueo de usuarios.'
+            );
+        }
+
+        try {
+            $this->pdo->beginTransaction();
+
+            // Comprobar solicitante.
+            $solicitante = $this->usuarioRepository
+                ->buscarPorId($idSolicitante);
+
+            if ($solicitante === null || !$solicitante->estaActivo()) {
+                throw new UsuarioNoAutenticadoException(
+                    'Usuario inexistente o inactivo.'
+                );
+            }
+
+            if ($solicitante->getRol() !== Rol::Administrador) {
+                throw new OperacionNoAutorizadaException(
+                    'No tienes permisos para modificar usuarios.'
+                );
+            }
+
+            // Recuperar usuario a modificar.
+            $usuario = $this->usuarioRepository
+                ->buscarPorId($idUsuarioModificar);
+
+            if ($usuario === null) {
+                throw new \InvalidArgumentException(
+                    'El usuario solicitado no existe.'
+                );
+            }
+
+            // Comprobar la regla del último administrador.
+            $this->comprobarUltimoAdministrador(
+                $usuario,
+                $nuevoRol,
+                $nuevoEstado
+            );
+
+            // Aplicar modificaciones.
+            $usuario->cambiarNombreUsuario($nombreUsuario);
+            $usuario->cambiarEmail($email);
+            $usuario->cambiarRol($nuevoRol);
+
+            if ($nuevoEstado) {
+                $usuario->activar();
+            } else {
+                $usuario->desactivar();
+            }
+
+            // Persistir cambios.
+            $this->usuarioRepository->actualizar($usuario);
+
+            $this->pdo->commit();
+
+            return $usuario;
+
+        } catch (\Throwable $e) {
+
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $e;
+
+        } finally {
+
+            // Se ejecuta tanto si hay éxito como si hay error.
+            $this->pdo->query(
+                "SELECT RELEASE_LOCK('crm_modificar_administradores')"
+            );
+        }
+    }
+
+
+    private function comprobarUltimoAdministrador(
+        Usuario $usuario,
+        Rol $nuevoRol,
+        bool $nuevoEstado
+    ): void {
+
+        // ¿Es actualmente un administrador activo?
+        $esAdministradorActivo =
+            $usuario->getRol() === Rol::Administrador &&
+            $usuario->estaActivo();
+
+        // ¿Seguirá siendo un administrador activo?
+        $seguiraSiendoAdministradorActivo =
+            $nuevoRol === Rol::Administrador &&
+            $nuevoEstado;
+
+        // ¿La operación reduce el número de administradores activos?
+        if (
+            $esAdministradorActivo &&
+            !$seguiraSiendoAdministradorActivo &&
+            $this->usuarioRepository->contarAdministradoresActivos() <= 1
+        ) {
+            throw new OperacionNoAutorizadaException(
+                'No puedes desactivar ni cambiar el rol del último administrador activo.'
+            );
+        }
+    }
+
+
+    public function obtenerUsuarioParaEditar(
+        Usuario $solicitante,
+        int $idUsuario
+    ): Usuario {
+
+        if (!$solicitante->estaActivo()) {
+            throw new UsuarioNoAutenticadoException(
+                'Usuario inactivo.'
+            );
+        }
+
+        if ($solicitante->getRol() !== Rol::Administrador) {
+            throw new OperacionNoAutorizadaException(
+                'No tienes permisos para editar usuarios.'
+            );
+        }
+
+        $usuario = $this->usuarioRepository->buscarPorId($idUsuario);
+
+        if ($usuario === null) {
+            throw new \InvalidArgumentException(
+                'El usuario no existe.'
+            );
+        }
+
+        return $usuario;
+    }
+
+
 }  
