@@ -1,7 +1,8 @@
 
 <?php
 // Mensaje de error enviado desde AuthController o index.php.
-$error_message = $error_message ?? null;
+$error_message = $_SESSION['flash_error'] ?? null;
+unset($_SESSION['flash_error']);
 
 // Token CSRF generado previamente en index.php.
 $csrfToken = $_SESSION['csrf_token'] ?? '';

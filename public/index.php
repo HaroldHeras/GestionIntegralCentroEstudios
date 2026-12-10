@@ -15,6 +15,9 @@ use App\middlewares\CsrfMiddleware;
 use App\models\Rol;
 use App\exceptions\OperacionNoAutorizadaException;
 use App\controllers\usuarios\UsuarioController;
+use App\repositories\ProfesorRepository;
+use App\services\ProfesorService;
+use App\controllers\profesores\ProfesorController;
 
 // 1. Cargar variables de entorno.
 $dotenv = Dotenv\Dotenv::createImmutable(dirname(__DIR__));
@@ -59,6 +62,15 @@ try {
     $usuarioService = new UsuarioService($usuarioRepository, $pdo);
     $usuarioController = new UsuarioController($usuarioService);
 
+    $profesorRepository = new ProfesorRepository($pdo);
+    $profesorService = new ProfesorService(
+        $profesorRepository,
+        $usuarioRepository,
+        $usuarioService,
+        $pdo
+    );
+    $profesorController = new ProfesorController($profesorService);
+
     $authService = new AuthService($usuarioRepository);
     $authController = new AuthController($authService);
     $authMiddleware = new AuthMiddleware($authService);
@@ -100,8 +112,7 @@ switch ($pagina) {
 
         if ($metodo === 'GET') {
             $idUsuario = $_SESSION['id_usuario'] ?? null;
-            $error_message = $_SESSION['flash_error'] ?? null;
-            unset($_SESSION['flash_error']);            
+                        
 
             try {
                 $authMiddleware->exigirAutenticacion($idUsuario);
@@ -154,10 +165,6 @@ switch ($pagina) {
             header('Location: index.php?page=login');
             exit;
         }
-
-        $error_message = $_SESSION['flash_error'] ?? null;
-        unset($_SESSION['flash_error']);
-
 
         // Solo llegamos aquí si el usuario está autenticado y activo.
         require __DIR__ . '/../views/dashboard.php';      
@@ -333,6 +340,242 @@ switch ($pagina) {
         }
 
         break;
+
+
+
+
+    case 'profesores':
+
+        if ($metodo !== 'GET') {
+            header('Allow: GET');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Administrador
+            );
+
+            $profesorController->listar($usuario);
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+            $_SESSION['flash_error'] = $e->getMessage();
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            http_response_code(403);
+            $_SESSION['flash_error'] = $e->getMessage();
+            header('Location: index.php?page=dashboard');
+            exit();
+        }
+
+        break;
+
+
+    case 'profesores-crear':
+
+        if (!in_array($metodo, ['GET', 'POST'], true)) {
+            header('Allow: GET, POST');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Administrador
+            );
+
+            if ($metodo === 'GET') {
+
+                $profesorController->mostrarFormularioCrear();
+
+            } else {
+
+                $csrfMiddleware->exigirTokenValido(
+                    $_SESSION['csrf_token'] ?? null,
+                    $_POST['csrf_token'] ?? null
+                );
+
+                $profesorController->crear($usuario);
+            }
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+            $_SESSION['flash_error'] = $e->getMessage();
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            http_response_code(403);
+            $_SESSION['flash_error'] = $e->getMessage();
+            header('Location: index.php?page=dashboard');
+            exit();
+
+        } catch (CsrfTokenInvalidoException $e) {
+
+            http_response_code(403);
+            exit('Solicitud no válida.');
+        }
+
+        break;
+
+
+    
+    case 'profesores-acceso':
+
+        if (!in_array($metodo, ['GET', 'POST'], true)) {
+            header('Allow: GET, POST');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Administrador
+            );
+
+            $idProfesor = filter_var(
+                $metodo === 'GET'
+                    ? ($_GET['id'] ?? null)
+                    : ($_POST['id_profesor'] ?? null),
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+
+            if ($idProfesor === false || $idProfesor === null) {
+                http_response_code(400);
+                exit('ID de profesor no válido.');
+            }
+
+            if ($metodo === 'POST') {
+                $csrfMiddleware->exigirTokenValido(
+                    $_SESSION['csrf_token'] ?? null,
+                    $_POST['csrf_token'] ?? null
+                );
+
+                $profesorController->guardarAcceso($usuario, $idProfesor);
+
+            } else {
+                $profesorController->mostrarFormularioAcceso(
+                    $usuario,
+                    $idProfesor
+                );
+            }
+
+        } catch (UsuarioNoAutenticadoException $e) {
+            unset($_SESSION['id_usuario']);
+            $_SESSION['flash_error'] = 'Debes iniciar sesión para continuar.';
+
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+            http_response_code(403);
+            $_SESSION['flash_error'] = $e->getMessage();
+            header('Location: index.php?page=dashboard');
+            exit();
+
+        } catch (CsrfTokenInvalidoException $e) {
+            http_response_code(403);
+            exit('Solicitud no válida.');
+
+        } catch (\InvalidArgumentException $e) {
+            http_response_code(404);
+             $_SESSION['flash_error'] = 'Profesor no encontrado o acceso no disponible.';
+            header('Location: index.php?page=dashboard');
+            exit();
+        }
+
+        break;
+
+
+    
+    case 'profesores-editar':
+
+        if (!in_array($metodo, ['GET', 'POST'], true)) {
+            header('Allow: GET, POST');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Administrador
+            );
+
+            $idProfesor = filter_var(
+                $metodo === 'GET'
+                    ? ($_GET['id'] ?? null)
+                    : ($_POST['id_profesor'] ?? null),
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+
+            if ($idProfesor === false || $idProfesor === null) {
+                http_response_code(400);
+                exit('ID de profesor no válido.');
+            }
+
+            if ($metodo === 'POST') {
+
+                $csrfMiddleware->exigirTokenValido(
+                    $_SESSION['csrf_token'] ?? null,
+                    $_POST['csrf_token'] ?? null
+                );
+
+                $profesorController->editar(
+                    $usuario,
+                    $idProfesor
+                );
+
+            } else {
+
+                $profesorController->mostrarFormularioEditar(
+                    $usuario,
+                    $idProfesor
+                );
+            }
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+            $_SESSION['flash_error'] = $e->getMessage();
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            http_response_code(403);
+            $_SESSION['flash_error'] = $e->getMessage();
+            header('Location: index.php?page=profesores');
+            exit;
+
+        } catch (CsrfTokenInvalidoException $e) {
+
+            http_response_code(403);
+            exit('Solicitud no válida.');
+
+        } catch (\InvalidArgumentException $e) {
+
+            http_response_code(404);
+            exit('Profesor no encontrado.');
+        }
+
+        break;
+
+
+
 
 
 

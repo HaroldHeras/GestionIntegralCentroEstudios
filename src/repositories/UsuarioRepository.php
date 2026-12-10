@@ -206,6 +206,46 @@ class UsuarioRepository{
     }
 
 
+
+    public function buscarPorIdParaActualizar(int $id): ?Usuario
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT * FROM usuarios
+            WHERE id_usuario = :id
+            FOR UPDATE"
+        );
+
+        $stmt->execute([':id' => $id]);
+        $fila = $stmt->fetch();
+
+        return $fila ? $this->hidratarUsuario($fila) : null;
+    }
+
+
+    public function buscarUsuariosSinProfesor(): array
+    {
+        $sql = "SELECT u.*
+                FROM usuarios u
+                WHERE u.activo = 1
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM profesores p
+                    WHERE p.id_usuario = u.id_usuario
+                )
+                ORDER BY u.nombre_usuario ASC";
+
+        $stmt = $this->pdo->query($sql);
+
+        $usuarios = [];
+
+        foreach ($stmt->fetchAll() as $fila) {
+            $usuarios[] = $this->hidratarUsuario($fila);
+        }
+
+        return $usuarios;
+    }
+
+
     private function hidratarUsuario(array $data): Usuario
     {
         return new Usuario(

@@ -116,14 +116,24 @@ class UsuarioService
 
         );
 
+        $iniciaTransaccion = !$this->pdo->inTransaction();
+
         try {
-            $this->pdo->beginTransaction();
+            if ($iniciaTransaccion) {
+                $this->pdo->beginTransaction();
+            }
+
             $usuarioCreado = $this->usuarioRepository->crear($usuario);
-            $this->pdo->commit();
+
+            if ($iniciaTransaccion) {
+                $this->pdo->commit();
+            }
+
             return $usuarioCreado;
 
         } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
+
+            if ($iniciaTransaccion && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
 

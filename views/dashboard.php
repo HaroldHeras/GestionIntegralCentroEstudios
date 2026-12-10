@@ -1,6 +1,6 @@
 
 <?php
-$flashError = $_SESSION['flash_error'] ?? null;
+$error_message = $_SESSION['flash_error'] ?? null;
 $flashSuccess = $_SESSION['flash_success'] ?? null;
 
 unset($_SESSION['flash_error'], $_SESSION['flash_success']);
@@ -45,17 +45,25 @@ unset($_SESSION['flash_error'], $_SESSION['flash_success']);
 
     <h1 class="h3 mb-4">Panel de control</h1>
 
-    <?php if ($flashError): ?>
-        <div class="alert alert-danger" role="alert">
-            <?= htmlspecialchars($flashError, ENT_QUOTES, 'UTF-8') ?>
+    <?php if ($error_message): ?>
+        <div class="alert alert-danger mensaje-temporal" role="alert">
+            <?= htmlspecialchars($error_message, ENT_QUOTES, 'UTF-8') ?>
         </div>
     <?php endif; ?>
 
     <?php if ($flashSuccess): ?>
-        <div class="alert alert-success" role="status">
+        <div class="alert alert-success mensaje-temporal" role="status">
             <?= htmlspecialchars($flashSuccess, ENT_QUOTES, 'UTF-8') ?>
         </div>
     <?php endif; ?>
+
+    <script>
+        setTimeout(() => {
+            document.querySelectorAll('.mensaje-temporal').forEach(mensaje => {
+                mensaje.remove();
+            });
+        }, 5000);
+    </script>
 
     <div class="card shadow-sm mb-4">
         <div class="card-body">
@@ -100,6 +108,22 @@ unset($_SESSION['flash_error'], $_SESSION['flash_success']);
             </div>
 
         </div>
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h2 class="h5">Profesores</h2>
+
+                    <p class="text-muted">
+                        Gestiona profesores y sus cuentas de acceso.
+                    </p>
+
+                    <a href="index.php?page=profesores"
+                    class="btn btn-primary">
+                        Gestionar profesores
+                    </a>
+                </div>
+            </div>
+        </div>
 
     <?php else: ?>
 
@@ -108,6 +132,8 @@ unset($_SESSION['flash_error'], $_SESSION['flash_success']);
         </div>
 
     <?php endif; ?>
+
+    
 
 </main>
 
