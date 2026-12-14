@@ -125,6 +125,51 @@ unset($_SESSION['flash_error'], $_SESSION['flash_success']);
             </div>
         </div>
 
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h2 class="h5">Alumnos</h2>
+
+                    <p class="text-muted">
+                        Gestiona alumnos, datos personales y tutores.
+                    </p>
+
+                    <a href="index.php?page=alumnos"
+                    class="btn btn-primary">
+                        Gestionar alumnos
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h2 class="h5">Cursos</h2>
+                    <p class="text-muted">
+                        Gestiona cursos, grupos y años académicos.
+                    </p>
+                    <a href="index.php?page=cursos" class="btn btn-primary">
+                        Gestionar cursos
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h2 class="h5">Asignaturas</h2>
+                    <p class="text-muted">
+                        Gestiona asignaturas y horas semanales.
+                    </p>
+                    <a href="index.php?page=asignaturas" class="btn btn-primary">
+                        Gestionar asignaturas
+                    </a>
+                </div>
+            </div>
+        </div>
+
     <?php else: ?>
 
         <div class="alert alert-info">

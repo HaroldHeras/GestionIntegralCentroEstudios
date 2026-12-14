@@ -56,7 +56,7 @@ class AuthController {
                 header('Location: index.php?page=dashboard');
                 exit;
         }catch(CredencialesInvalidasException $e) {
-                $error_message = $e->getMessage();
+                $_SESSION['flash_error'] = $e->getMessage();
                 require __DIR__ . '/../../../views/auth/login.php';
                 return;
         }          

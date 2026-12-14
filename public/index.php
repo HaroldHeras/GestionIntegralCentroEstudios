@@ -18,6 +18,18 @@ use App\controllers\usuarios\UsuarioController;
 use App\repositories\ProfesorRepository;
 use App\services\ProfesorService;
 use App\controllers\profesores\ProfesorController;
+use App\repositories\AlumnoRepository;
+use App\services\AlumnoService;
+use App\controllers\alumnos\AlumnoController;
+use App\repositories\CursoRepository;
+use App\repositories\AsignaturaRepository;
+use App\services\CursoService;
+use App\services\AsignaturaService;
+use App\controllers\cursos\CursoController;
+use App\controllers\asignaturas\AsignaturaController;
+use App\repositories\CursoProfesorRepository;
+use App\services\CursoProfesorService;
+use App\controllers\cursos\CursoProfesorController;
 
 // 1. Cargar variables de entorno.
 $dotenv = Dotenv\Dotenv::createImmutable(dirname(__DIR__));
@@ -70,6 +82,38 @@ try {
         $pdo
     );
     $profesorController = new ProfesorController($profesorService);
+
+    $alumnoRepository = new AlumnoRepository($pdo);
+    $alumnoService = new AlumnoService(
+        $alumnoRepository,
+        $usuarioRepository
+    );
+    $alumnoController = new AlumnoController($alumnoService);
+
+    $cursoRepository = new CursoRepository($pdo);
+    $asignaturaRepository = new AsignaturaRepository($pdo);
+    $cursoService = new CursoService(
+        $cursoRepository,
+        $usuarioRepository
+    );
+    $asignaturaService = new AsignaturaService(
+        $asignaturaRepository,
+        $usuarioRepository
+    );
+    $cursoController = new CursoController($cursoService);
+    $asignaturaController = new AsignaturaController($asignaturaService);
+
+    $cursoProfesorRepository = new CursoProfesorRepository($pdo);
+    $cursoProfesorService = new CursoProfesorService(
+        $cursoProfesorRepository,
+        $cursoRepository,
+        $profesorRepository,
+        $asignaturaRepository,
+        $usuarioRepository
+    );
+    $cursoProfesorController = new CursoProfesorController(
+        $cursoProfesorService
+    );
 
     $authService = new AuthService($usuarioRepository);
     $authController = new AuthController($authService);
@@ -576,6 +620,453 @@ switch ($pagina) {
 
 
 
+    case 'alumnos':
+
+        if ($metodo !== 'GET') {
+            header('Allow: GET');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Administrador
+            );
+
+            $alumnoController->listar($usuario);
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+            $_SESSION['flash_error'] = 'Debes iniciar sesión para continuar.';
+
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            http_response_code(403);
+            exit('No tienes permisos para gestionar alumnos.');
+        }
+
+        break;
+
+
+    case 'alumnos-crear':
+
+        if (!in_array($metodo, ['GET', 'POST'], true)) {
+            header('Allow: GET, POST');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Administrador
+            );
+
+            if ($metodo === 'GET') {
+
+                $alumnoController->mostrarFormularioCrear();
+
+            } else {
+
+                $csrfMiddleware->exigirTokenValido(
+                    $_SESSION['csrf_token'] ?? null,
+                    $_POST['csrf_token'] ?? null
+                );
+
+                $alumnoController->crear($usuario);
+            }
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+            $_SESSION['flash_error'] = 'Debes iniciar sesión para continuar.';
+
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            http_response_code(403);
+            exit('No tienes permisos para registrar alumnos.');
+
+        } catch (CsrfTokenInvalidoException $e) {
+
+            http_response_code(403);
+            exit('Solicitud no válida.');
+        }
+
+        break;
+
+
+    case 'alumnos-editar':
+
+        if (!in_array($metodo, ['GET', 'POST'], true)) {
+            header('Allow: GET, POST');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Administrador
+            );
+
+            $idAlumno = filter_var(
+                $metodo === 'GET'
+                    ? ($_GET['id'] ?? null)
+                    : ($_POST['id_alumno'] ?? null),
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+
+            if ($idAlumno === false || $idAlumno === null) {
+                http_response_code(400);
+                exit('ID de alumno no válido.');
+            }
+
+            if ($metodo === 'POST') {
+
+                $csrfMiddleware->exigirTokenValido(
+                    $_SESSION['csrf_token'] ?? null,
+                    $_POST['csrf_token'] ?? null
+                );
+
+                $alumnoController->editar(
+                    $usuario,
+                    $idAlumno
+                );
+
+            } else {
+
+                $alumnoController->mostrarFormularioEditar(
+                    $usuario,
+                    $idAlumno
+                );
+            }
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+            $_SESSION['flash_error'] = 'Debes iniciar sesión para continuar.';
+
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            http_response_code(403);
+            exit('No tienes permisos para editar alumnos.');
+
+        } catch (CsrfTokenInvalidoException $e) {
+
+            http_response_code(403);
+            exit('Solicitud no válida.');
+
+        } catch (\InvalidArgumentException $e) {
+
+            http_response_code(404);
+            exit('Alumno no encontrado.');
+        }
+
+        break;
+
+
+    
+    case 'cursos':
+    case 'cursos-crear':
+    case 'cursos-editar':
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Administrador
+            );
+
+            if ($pagina === 'cursos') {
+
+                if ($metodo !== 'GET') {
+                    header('Allow: GET');
+                    http_response_code(405);
+                    exit('Método no permitido.');
+                }
+
+                $cursoController->listar($usuario);
+
+            } elseif ($pagina === 'cursos-crear') {
+
+                if (!in_array($metodo, ['GET', 'POST'], true)) {
+                    header('Allow: GET, POST');
+                    http_response_code(405);
+                    exit('Método no permitido.');
+                }
+
+                if ($metodo === 'GET') {
+                    $cursoController->mostrarFormularioCrear();
+
+                } else {
+                    $csrfMiddleware->exigirTokenValido(
+                        $_SESSION['csrf_token'] ?? null,
+                        $_POST['csrf_token'] ?? null
+                    );
+
+                    $cursoController->crear($usuario);
+                }
+
+            } else {
+
+                if (!in_array($metodo, ['GET', 'POST'], true)) {
+                    header('Allow: GET, POST');
+                    http_response_code(405);
+                    exit('Método no permitido.');
+                }
+
+                $idCurso = filter_var(
+                    $metodo === 'GET'
+                        ? ($_GET['id'] ?? null)
+                        : ($_POST['id_curso'] ?? null),
+                    FILTER_VALIDATE_INT,
+                    ['options' => ['min_range' => 1]]
+                );
+
+                if ($idCurso === false || $idCurso === null) {
+                    http_response_code(400);
+                    exit('ID de curso no válido.');
+                }
+
+                if ($metodo === 'GET') {
+                    $cursoController->mostrarFormularioEditar(
+                        $usuario,
+                        $idCurso
+                    );
+
+                } else {
+                    $csrfMiddleware->exigirTokenValido(
+                        $_SESSION['csrf_token'] ?? null,
+                        $_POST['csrf_token'] ?? null
+                    );
+
+                    $cursoController->editar(
+                        $usuario,
+                        $idCurso
+                    );
+                }
+            }
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+            $_SESSION['flash_error'] =
+                'Debes iniciar sesión para continuar.';
+
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            http_response_code(403);
+            exit('No tienes permisos para gestionar cursos.');
+
+        } catch (CsrfTokenInvalidoException $e) {
+
+            http_response_code(403);
+            exit('Solicitud no válida.');
+
+        } catch (\InvalidArgumentException $e) {
+
+            http_response_code(404);
+            exit('Curso no encontrado.');
+        }
+
+        break;
+
+
+    
+    case 'asignaturas':
+    case 'asignaturas-crear':
+    case 'asignaturas-editar':
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Administrador
+            );
+
+            if ($pagina === 'asignaturas') {
+
+                if ($metodo !== 'GET') {
+                    header('Allow: GET');
+                    http_response_code(405);
+                    exit('Método no permitido.');
+                }
+
+                $asignaturaController->listar($usuario);
+
+            } elseif ($pagina === 'asignaturas-crear') {
+
+                if (!in_array($metodo, ['GET', 'POST'], true)) {
+                    header('Allow: GET, POST');
+                    http_response_code(405);
+                    exit('Método no permitido.');
+                }
+
+                if ($metodo === 'GET') {
+                    $asignaturaController->mostrarFormularioCrear();
+
+                } else {
+                    $csrfMiddleware->exigirTokenValido(
+                        $_SESSION['csrf_token'] ?? null,
+                        $_POST['csrf_token'] ?? null
+                    );
+
+                    $asignaturaController->crear($usuario);
+                }
+
+            } else {
+
+                if (!in_array($metodo, ['GET', 'POST'], true)) {
+                    header('Allow: GET, POST');
+                    http_response_code(405);
+                    exit('Método no permitido.');
+                }
+
+                $idAsignatura = filter_var(
+                    $metodo === 'GET'
+                        ? ($_GET['id'] ?? null)
+                        : ($_POST['id_asignatura'] ?? null),
+                    FILTER_VALIDATE_INT,
+                    ['options' => ['min_range' => 1]]
+                );
+
+                if ($idAsignatura === false || $idAsignatura === null) {
+                    http_response_code(400);
+                    exit('ID de asignatura no válido.');
+                }
+
+                if ($metodo === 'GET') {
+                    $asignaturaController->mostrarFormularioEditar(
+                        $usuario,
+                        $idAsignatura
+                    );
+
+                } else {
+                    $csrfMiddleware->exigirTokenValido(
+                        $_SESSION['csrf_token'] ?? null,
+                        $_POST['csrf_token'] ?? null
+                    );
+
+                    $asignaturaController->editar(
+                        $usuario,
+                        $idAsignatura
+                    );
+                }
+            }
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+            $_SESSION['flash_error'] =
+                'Debes iniciar sesión para continuar.';
+
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            http_response_code(403);
+            exit('No tienes permisos para gestionar asignaturas.');
+
+        } catch (CsrfTokenInvalidoException $e) {
+
+            http_response_code(403);
+            exit('Solicitud no válida.');
+
+        } catch (\InvalidArgumentException $e) {
+
+            http_response_code(404);
+            exit('Asignatura no encontrada.');
+        }
+
+        break;
+    
+
+    
+    case 'cursos-profesores':
+
+        if (!in_array($metodo, ['GET', 'POST'], true)) {
+            header('Allow: GET, POST');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Administrador
+            );
+
+            $idCurso = filter_var(
+                $_GET['id'] ?? null,
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+
+            if (!is_int($idCurso)) {
+                http_response_code(400);
+                exit('ID de curso no válido.');
+            }
+
+            if ($metodo === 'POST') {
+
+                $csrfMiddleware->exigirTokenValido(
+                    $_SESSION['csrf_token'] ?? null,
+                    $_POST['csrf_token'] ?? null
+                );
+
+                $cursoProfesorController->asignar(
+                    $usuario,
+                    $idCurso
+                );
+
+            } else {
+
+                $cursoProfesorController->listar(
+                    $usuario,
+                    $idCurso
+                );
+            }
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+            $_SESSION['flash_error'] =
+                'Debes iniciar sesión para continuar.';
+
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            http_response_code(403);
+            exit('No tienes permisos para gestionar asignaciones.');
+
+        } catch (CsrfTokenInvalidoException $e) {
+
+            http_response_code(403);
+            exit('Solicitud no válida.');
+
+        } catch (\InvalidArgumentException $e) {
+
+            http_response_code(404);
+            exit('Curso no encontrado.');
+        }
+
+        break;
 
 
 
