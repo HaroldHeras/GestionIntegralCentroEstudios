@@ -170,4 +170,20 @@ class ProfesorRepository
             idProfesor: (int) $fila['id_profesor']
         );
     }
+
+
+    public function buscarPorIdUsuario(int $idUsuario): ?Profesor
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT *
+            FROM profesores
+            WHERE id_usuario = :id_usuario"
+        );
+
+        $stmt->execute([':id_usuario' => $idUsuario]);
+
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $fila ? $this->hidratarProfesor($fila) : null;
+    }
 }

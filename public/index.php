@@ -30,6 +30,15 @@ use App\controllers\asignaturas\AsignaturaController;
 use App\repositories\CursoProfesorRepository;
 use App\services\CursoProfesorService;
 use App\controllers\cursos\CursoProfesorController;
+use App\repositories\MatriculaRepository;
+use App\services\MatriculaService;
+use App\controllers\matriculas\MatriculaController;
+use App\repositories\EvaluacionRepository;
+use App\services\EvaluacionService;
+use App\controllers\evaluaciones\EvaluacionController;
+use App\repositories\CalificacionRepository;
+use App\services\CalificacionService;
+use App\controllers\calificaciones\CalificacionController;
 
 // 1. Cargar variables de entorno.
 $dotenv = Dotenv\Dotenv::createImmutable(dirname(__DIR__));
@@ -114,6 +123,43 @@ try {
     $cursoProfesorController = new CursoProfesorController(
         $cursoProfesorService
     );
+
+    $matriculaRepository = new MatriculaRepository($pdo);
+    $matriculaService = new MatriculaService(
+        $matriculaRepository,
+        $alumnoRepository,
+        $cursoRepository,
+        $usuarioRepository
+    );
+    $matriculaController = new MatriculaController($matriculaService);
+
+
+    $evaluacionRepository = new EvaluacionRepository($pdo);
+    $evaluacionService = new EvaluacionService(
+        $evaluacionRepository,
+        $usuarioRepository
+    );
+    $evaluacionController = new EvaluacionController(
+        $evaluacionService
+    );
+
+
+    $calificacionRepository = new CalificacionRepository($pdo);
+    $calificacionService = new CalificacionService(
+        $calificacionRepository,
+        $matriculaRepository,
+        $cursoRepository,
+        $asignaturaRepository,
+        $evaluacionRepository,
+        $profesorRepository,
+        $cursoProfesorRepository,
+        $usuarioRepository
+    );
+    $calificacionController = new CalificacionController(
+        $calificacionService
+    );
+
+
 
     $authService = new AuthService($usuarioRepository);
     $authController = new AuthController($authService);
@@ -1069,6 +1115,344 @@ switch ($pagina) {
         break;
 
 
+    
+    case 'matriculas':
+    case 'matriculas-crear':
+    case 'matriculas-editar':
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Administrador
+            );
+
+            if ($pagina === 'matriculas') {
+
+                if ($metodo !== 'GET') {
+                    header('Allow: GET');
+                    http_response_code(405);
+                    exit('Método no permitido.');
+                }
+
+                $matriculaController->listar($usuario);
+
+            } elseif ($pagina === 'matriculas-crear') {
+
+                if (!in_array($metodo, ['GET', 'POST'], true)) {
+                    header('Allow: GET, POST');
+                    http_response_code(405);
+                    exit('Método no permitido.');
+                }
+
+                if ($metodo === 'GET') {
+
+                    $matriculaController->mostrarFormularioCrear(
+                        $usuario
+                    );
+
+                } else {
+
+                    $csrfMiddleware->exigirTokenValido(
+                        $_SESSION['csrf_token'] ?? null,
+                        $_POST['csrf_token'] ?? null
+                    );
+
+                    $matriculaController->crear($usuario);
+                }
+
+            } else {
+
+                if (!in_array($metodo, ['GET', 'POST'], true)) {
+                    header('Allow: GET, POST');
+                    http_response_code(405);
+                    exit('Método no permitido.');
+                }
+
+                $idMatricula = filter_var(
+                    $metodo === 'GET'
+                        ? ($_GET['id'] ?? null)
+                        : ($_POST['id_matricula'] ?? null),
+                    FILTER_VALIDATE_INT,
+                    ['options' => ['min_range' => 1]]
+                );
+
+                if (!is_int($idMatricula)) {
+                    http_response_code(400);
+                    exit('ID de matrícula no válido.');
+                }
+
+                if ($metodo === 'GET') {
+
+                    $matriculaController->mostrarFormularioEditar(
+                        $usuario,
+                        $idMatricula
+                    );
+
+                } else {
+
+                    $csrfMiddleware->exigirTokenValido(
+                        $_SESSION['csrf_token'] ?? null,
+                        $_POST['csrf_token'] ?? null
+                    );
+
+                    $matriculaController->editar(
+                        $usuario,
+                        $idMatricula
+                    );
+                }
+            }
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+
+            $_SESSION['flash_error'] =
+                'Debes iniciar sesión para continuar.';
+
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            http_response_code(403);
+            exit('No tienes permisos para gestionar matrículas.');
+
+        } catch (CsrfTokenInvalidoException $e) {
+
+            http_response_code(403);
+            exit('Solicitud no válida.');
+
+        } catch (\InvalidArgumentException $e) {
+
+            http_response_code(404);
+            exit('Matrícula no encontrada.');
+        }
+
+        break;
+
+    
+    
+    case 'evaluaciones':
+    case 'evaluaciones-crear':
+    case 'evaluaciones-editar':
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Administrador
+            );
+
+            if ($pagina === 'evaluaciones') {
+
+                if ($metodo !== 'GET') {
+                    header('Allow: GET');
+                    http_response_code(405);
+                    exit('Método no permitido.');
+                }
+
+                $evaluacionController->listar($usuario);
+
+            } elseif ($pagina === 'evaluaciones-crear') {
+
+                if (!in_array($metodo, ['GET', 'POST'], true)) {
+                    header('Allow: GET, POST');
+                    http_response_code(405);
+                    exit('Método no permitido.');
+                }
+
+                if ($metodo === 'GET') {
+
+                    $evaluacionController->mostrarFormularioCrear();
+
+                } else {
+
+                    $csrfMiddleware->exigirTokenValido(
+                        $_SESSION['csrf_token'] ?? null,
+                        $_POST['csrf_token'] ?? null
+                    );
+
+                    $evaluacionController->crear($usuario);
+                }
+
+            } else {
+
+                if (!in_array($metodo, ['GET', 'POST'], true)) {
+                    header('Allow: GET, POST');
+                    http_response_code(405);
+                    exit('Método no permitido.');
+                }
+
+                $idEvaluacion = filter_var(
+                    $metodo === 'GET'
+                        ? ($_GET['id'] ?? null)
+                        : ($_POST['id_evaluacion'] ?? null),
+                    FILTER_VALIDATE_INT,
+                    ['options' => ['min_range' => 1]]
+                );
+
+                if (!is_int($idEvaluacion)) {
+                    http_response_code(400);
+                    exit('ID de evaluación no válido.');
+                }
+
+                if ($metodo === 'GET') {
+
+                    $evaluacionController->mostrarFormularioEditar(
+                        $usuario,
+                        $idEvaluacion
+                    );
+
+                } else {
+
+                    $csrfMiddleware->exigirTokenValido(
+                        $_SESSION['csrf_token'] ?? null,
+                        $_POST['csrf_token'] ?? null
+                    );
+
+                    $evaluacionController->editar(
+                        $usuario,
+                        $idEvaluacion
+                    );
+                }
+            }
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+
+            $_SESSION['flash_error'] =
+                'Debes iniciar sesión para continuar.';
+
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            http_response_code(403);
+            exit('No tienes permisos para gestionar evaluaciones.');
+
+        } catch (CsrfTokenInvalidoException $e) {
+
+            http_response_code(403);
+            exit('Solicitud no válida.');
+
+        } catch (\InvalidArgumentException $e) {
+
+            http_response_code(404);
+            exit('Evaluación no encontrada.');
+        }
+
+        break;
+
+
+    
+    case 'calificaciones':
+    case 'calificaciones-crear':
+    case 'calificaciones-editar':
+
+        if (!in_array($metodo, ['GET', 'POST'], true)) {
+            header('Allow: GET, POST');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        if ($pagina === 'calificaciones' && $metodo !== 'GET') {
+            header('Allow: GET');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        try {
+            $usuario = $authMiddleware->exigirAutenticacion(
+                $_SESSION['id_usuario'] ?? null
+            );
+
+            if ($pagina === 'calificaciones') {
+
+                $calificacionController->listar($usuario);
+
+            } elseif ($pagina === 'calificaciones-crear') {
+
+                if ($metodo === 'GET') {
+
+                    $calificacionController->mostrarFormularioCrear(
+                        $usuario
+                    );
+
+                } else {
+
+                    $csrfMiddleware->exigirTokenValido(
+                        $_SESSION['csrf_token'] ?? null,
+                        $_POST['csrf_token'] ?? null
+                    );
+
+                    $calificacionController->crear($usuario);
+                }
+
+            } else {
+
+                $idCalificacion = filter_var(
+                    $metodo === 'GET'
+                        ? ($_GET['id'] ?? null)
+                        : ($_POST['id_calificacion'] ?? null),
+                    FILTER_VALIDATE_INT,
+                    ['options' => ['min_range' => 1]]
+                );
+
+                if (!is_int($idCalificacion)) {
+                    http_response_code(400);
+                    exit('ID de calificación no válido.');
+                }
+
+                if ($metodo === 'GET') {
+
+                    $calificacionController->mostrarFormularioEditar(
+                        $usuario,
+                        $idCalificacion
+                    );
+
+                } else {
+
+                    $csrfMiddleware->exigirTokenValido(
+                        $_SESSION['csrf_token'] ?? null,
+                        $_POST['csrf_token'] ?? null
+                    );
+
+                    $calificacionController->editar(
+                        $usuario,
+                        $idCalificacion
+                    );
+                }
+            }
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+            $_SESSION['flash_error'] =
+                'Debes iniciar sesión para continuar.';
+
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            http_response_code(403);
+            exit('No tienes permisos para esta operación.');
+
+        } catch (CsrfTokenInvalidoException $e) {
+
+            http_response_code(403);
+            exit('Solicitud no válida.');
+
+        } catch (\InvalidArgumentException $e) {
+
+            http_response_code(404);
+            exit('Calificación no encontrada.');
+        }
+
+        break;
+
+    
 
     case 'logout':
 

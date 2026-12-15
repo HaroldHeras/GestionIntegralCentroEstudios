@@ -170,6 +170,42 @@ unset($_SESSION['flash_error'], $_SESSION['flash_success']);
             </div>
         </div>
 
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h2 class="h5">Matrículas</h2>
+
+                    <p class="text-muted">
+                        Matricula alumnos en cursos y gestiona
+                        sus estados.
+                    </p>
+
+                    <a href="index.php?page=matriculas"
+                    class="btn btn-primary">
+                        Gestionar matrículas
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h2 class="h5">Evaluaciones</h2>
+
+                    <p class="text-muted">
+                        Gestiona las evaluaciones, fechas
+                        y porcentajes de cada año académico.
+                    </p>
+
+                    <a href="index.php?page=evaluaciones"
+                    class="btn btn-primary">
+                        Gestionar evaluaciones
+                    </a>
+                </div>
+            </div>
+        </div>
+
     <?php else: ?>
 
         <div class="alert alert-info">
@@ -177,6 +213,24 @@ unset($_SESSION['flash_error'], $_SESSION['flash_success']);
         </div>
 
     <?php endif; ?>
+
+    <div class="col-md-6 col-lg-4">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5">Calificaciones</h2>
+
+                <p class="text-muted">
+                    Consulta, registra y modifica las
+                    calificaciones académicas.
+                </p>
+
+                <a href="index.php?page=calificaciones"
+                class="btn btn-primary">
+                    Gestionar calificaciones
+                </a>
+            </div>
+        </div>
+    </div>
 
     
 
