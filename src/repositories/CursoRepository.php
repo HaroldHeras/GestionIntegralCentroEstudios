@@ -105,6 +105,48 @@ class CursoRepository
         ];
     }
 
+
+    public function tieneCalificaciones(int $idCurso): bool
+    {
+        $sql = "SELECT EXISTS (
+                    SELECT 1
+                    FROM calificaciones ca
+                    INNER JOIN matriculas m
+                        ON ca.id_matricula = m.id_matricula
+                    WHERE m.id_curso = :id_curso
+                )";
+
+        $stmt = $this->pdo->prepare($sql);
+
+        $stmt->execute([
+            ':id_curso' => $idCurso
+        ]);
+
+        return (bool) $stmt->fetchColumn();
+    }
+
+
+
+
+    public function buscarPorIdParaActualizar(int $idCurso): ?Curso
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT *
+            FROM cursos
+            WHERE id_curso = :id
+            FOR UPDATE"
+        );
+
+        $stmt->execute([':id' => $idCurso]);
+
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $fila ? $this->hidratarCurso($fila) : null;
+    }
+
+
+
+
     private function hidratarCurso(array $fila): Curso
     {
         return new Curso(
@@ -121,4 +163,11 @@ class CursoRepository
             idCurso: (int) $fila['id_curso']
         );
     }
+
+
+
+
+
+    
+
 }

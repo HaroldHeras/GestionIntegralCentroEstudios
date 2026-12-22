@@ -209,3 +209,50 @@ CREATE TABLE calificaciones (
     CONSTRAINT FK_calificaciones_profesores FOREIGN KEY (id_profesor) 
         REFERENCES profesores (id_profesor) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 11. TABLA: AUDITORÍA DE CALIFICACIONES (Registro de cambios en notas)
+-- ============================================================================
+
+CREATE TABLE calificaciones_auditoria (
+    id_auditoria INT AUTO_INCREMENT PRIMARY KEY,
+    id_calificacion INT NOT NULL,
+    id_usuario INT NOT NULL,
+
+    nota_anterior DECIMAL(4,2) NOT NULL,
+    nota_nueva DECIMAL(4,2) NOT NULL,
+
+    observaciones_anteriores VARCHAR(500) NULL,
+    observaciones_nuevas VARCHAR(500) NULL,
+
+    fecha_modificacion DATETIME NOT NULL
+        DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT FK_auditoria_calificacion
+        FOREIGN KEY (id_calificacion)
+        REFERENCES calificaciones(id_calificacion)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT FK_auditoria_usuario
+        FOREIGN KEY (id_usuario)
+        REFERENCES usuarios(id_usuario)
+        ON DELETE RESTRICT
+) ENGINE=InnoDB
+DEFAULT CHARSET=utf8mb4
+COLLATE=utf8mb4_unicode_ci;
+
+
+-- ============================================================================
+-- 12. TABLA: INTENTOS DE LOGIN (Registro de intentos de inicio de sesión)
+-- ============================================================================
+
+CREATE TABLE intentos_login (
+    ip_hash CHAR(64) NOT NULL,
+    ventana INT UNSIGNED NOT NULL,
+    intentos INT UNSIGNED NOT NULL DEFAULT 0,
+
+    PRIMARY KEY (ip_hash, ventana)
+) ENGINE=InnoDB
+DEFAULT CHARSET=utf8mb4
+COLLATE=utf8mb4_unicode_ci;
+

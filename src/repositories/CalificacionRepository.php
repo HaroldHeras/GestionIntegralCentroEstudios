@@ -320,4 +320,58 @@ class CalificacionRepository
             idCalificacion: (int) $fila['id_calificacion']
         );
     }
+
+
+
+
+    public function buscarDetallesParaBoletin(int $idMatricula): array
+    {
+        $sql = "SELECT
+                    a.codigo AS codigo_asignatura,
+                    a.nombre AS nombre_asignatura,
+                    e.nombre AS nombre_evaluacion,
+                    e.fecha_inicio,
+                    ca.nota,
+                    ca.observaciones,
+                    p.nombre AS nombre_profesor,
+                    p.apellidos AS apellidos_profesor
+                FROM calificaciones ca
+                INNER JOIN matriculas m
+                    ON m.id_matricula = ca.id_matricula
+                INNER JOIN cursos c
+                    ON c.id_curso = m.id_curso
+                INNER JOIN asignaturas a
+                    ON a.id_asignatura = ca.id_asignatura
+                INNER JOIN evaluaciones e
+                    ON e.id_evaluacion = ca.id_evaluacion
+                INNER JOIN profesores p
+                    ON p.id_profesor = ca.id_profesor
+                WHERE ca.id_matricula = :id_matricula
+                AND e.anio_academico = c.anio_academico
+                ORDER BY a.nombre, e.fecha_inicio, e.id_evaluacion";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([':id_matricula' => $idMatricula]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+
+    public function buscarPorIdParaActualizar(
+        int $idCalificacion
+    ): ?Calificacion {
+        $stmt = $this->pdo->prepare(
+            "SELECT *
+            FROM calificaciones
+            WHERE id_calificacion = :id
+            FOR UPDATE" 
+        );
+
+        $stmt->execute([':id' => $idCalificacion]);
+
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $fila ? $this->hidratarCalificacion($fila) : null;
+    }
+
 }

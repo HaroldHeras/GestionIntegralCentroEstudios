@@ -15,6 +15,8 @@ use App\repositories\UsuarioRepository;
 use App\exceptions\UsuarioNoAutenticadoException;
 use App\exceptions\OperacionNoAutorizadaException;
 use PDOException;
+use App\repositories\CalificacionAuditoriaRepository;
+use PDO;
 
 class CalificacionService
 {
@@ -26,7 +28,9 @@ class CalificacionService
         private EvaluacionRepository $evaluacionRepository,
         private ProfesorRepository $profesorRepository,
         private CursoProfesorRepository $cursoProfesorRepository,
-        private UsuarioRepository $usuarioRepository
+        private UsuarioRepository $usuarioRepository,
+        private CalificacionAuditoriaRepository $auditoriaRepository,
+        private PDO $pdo
     ) {}
 
     private function obtenerUsuario(int $idSolicitante): object
@@ -199,6 +203,7 @@ class CalificacionService
         return false;
     }
 
+    
     public function registrarCalificacion(
         int $idSolicitante,
         array $datos
@@ -218,66 +223,113 @@ class CalificacionService
         );
 
         $nota = $this->validarNota($datos['nota'] ?? null);
+
         $observaciones = $this->validarObservaciones(
             $datos['observaciones'] ?? null
         );
 
-        $idCurso = $this->comprobarContextoAcademico(
-            $idMatricula,
-            $idAsignatura,
-            $idEvaluacion
-        );
-
-        if ($usuario->getRol() === Rol::Administrador) {
-            // El administrador selecciona al profesor responsable.
-            $idProfesor = $this->validarId(
-                $datos['id_profesor'] ?? null
+        // Lectura preliminar para conocer qué curso bloquear.
+        // No constituye todavía una validación definitiva.
+        $matricula = $this->matriculaRepository
+            ->buscarPorId($idMatricula)
+            ?? throw new \InvalidArgumentException(
+                'La matrícula no existe.'
             );
 
-            $profesor = $this->profesorRepository
-                ->buscarPorId($idProfesor);
+        $idCurso = $matricula->getIdCurso();
 
-            if ($profesor === null || !$profesor->estaActivo()) {
-                throw new \InvalidArgumentException(
-                    'El profesor seleccionado no está activo.'
+        if ($this->pdo->inTransaction()) {
+            throw new \LogicException(
+                'Ya existe una transacción activa.'
+            );
+        }
+
+        $this->pdo->beginTransaction();
+
+        try {
+            $this->bloquearContextoParaRegistro(
+                $idCurso,
+                $idEvaluacion,
+                $idMatricula
+            );
+
+            $this->bloquearAsignatura($idAsignatura);
+
+            // Validamos nuevamente con las filas bloqueadas.
+            $idCurso = $this->comprobarContextoAcademico(
+                $idMatricula,
+                $idAsignatura,
+                $idEvaluacion
+            );
+
+            if ($usuario->getRol() === Rol::Administrador) {
+                $idProfesor = $this->validarId(
+                    $datos['id_profesor'] ?? null
+                );            
+
+                
+            } elseif ($usuario->getRol() === Rol::Profesor) {
+                $idProfesor = $this->obtenerProfesorSolicitante(
+                    $idSolicitante
+                );
+            } else {
+                throw new OperacionNoAutorizadaException(
+                    'No tienes permisos para registrar calificaciones.'
                 );
             }
 
-        } else {
-            // Nunca confiamos en un id_profesor enviado por el cliente.
-            $idProfesor = $this->obtenerProfesorSolicitante(
-                $idSolicitante
+            $this->bloquearProfesor(
+                $idProfesor,
+                $usuario->getRol() === Rol::Profesor
+                    ? $idSolicitante
+                    : null
             );
-        }
 
-        if (!$this->profesorAsignado(
-            $idCurso,
-            $idProfesor,
-            $idAsignatura
-        )) {
-            throw new OperacionNoAutorizadaException(
-                'El profesor no está asignado a esta asignatura y curso.'
+
+            $this->confirmarPermisosSolicitante(
+                $idSolicitante,
+                $usuario->getRol()
             );
-        }
 
-        $calificacion = new Calificacion(
-            idMatricula: $idMatricula,
-            idAsignatura: $idAsignatura,
-            idEvaluacion: $idEvaluacion,
-            idProfesor: $idProfesor,
-            nota: $nota,
-            observaciones: $observaciones
-        );
 
-        try {
-            return $this->calificacionRepository
+            if (!$this->profesorAsignado(
+                $idCurso,
+                $idProfesor,
+                $idAsignatura
+            )) {
+                throw new OperacionNoAutorizadaException(
+                    'El profesor no está asignado a esta asignatura y curso.'
+                );
+            }
+
+            $calificacion = new Calificacion(
+                idMatricula: $idMatricula,
+                idAsignatura: $idAsignatura,
+                idEvaluacion: $idEvaluacion,
+                idProfesor: $idProfesor,
+                nota: $nota,
+                observaciones: $observaciones
+            );
+
+            $calificacion = $this->calificacionRepository
                 ->crear($calificacion);
 
-        } catch (PDOException $e) {
+            $this->pdo->commit();
 
-            if (($e->errorInfo[1] ?? null) === 1062) {
+            return $calificacion;
+
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            if (
+                $e instanceof PDOException &&
+                ($e->errorInfo[1] ?? null) === 1062
+            ) {
                 throw new \InvalidArgumentException(
-                    'Ya existe una calificación para esta matrícula, asignatura y evaluación.',
+                    'Ya existe una calificación para esta '
+                    . 'matrícula, asignatura y evaluación.',
                     0,
                     $e
                 );
@@ -287,61 +339,198 @@ class CalificacionService
         }
     }
 
+
+    
     public function actualizarCalificacion(
         int $idSolicitante,
         int $idCalificacion,
         array $datos
     ): Calificacion {
+
+        // Comprobar usuario y validar los nuevos datos.
         $usuario = $this->obtenerUsuario($idSolicitante);
 
-        $calificacion = $this->calificacionRepository
+        $notaNueva = $this->validarNota(
+            $datos['nota'] ?? null
+        );
+
+        $observacionesNuevas = $this->validarObservaciones(
+            $datos['observaciones'] ?? null
+        );
+
+        $calificacionPrevia = $this->calificacionRepository
             ->buscarPorId($idCalificacion)
             ?? throw new \InvalidArgumentException(
                 'La calificación no existe.'
             );
 
-        $idCurso = $this->comprobarContextoAcademico(
-            $calificacion->getIdMatricula(),
-            $calificacion->getIdAsignatura(),
-            $calificacion->getIdEvaluacion()
-        );
+        $idMatricula = $calificacionPrevia->getIdMatricula();
+        $idEvaluacion = $calificacionPrevia->getIdEvaluacion();
 
-        if ($usuario->getRol() === Rol::Administrador) {
-            // Conservamos al profesor responsable original.
-            $idProfesor = $calificacion->getIdProfesor();
-
-        } else {
-            $idProfesor = $this->obtenerProfesorSolicitante(
-                $idSolicitante
+        $matriculaPrevia = $this->matriculaRepository
+            ->buscarPorId($idMatricula)
+            ?? throw new \InvalidArgumentException(
+                'La matrícula no existe.'
             );
 
-            if (!$this->profesorAsignado(
-                $idCurso,
-                $idProfesor,
-                $calificacion->getIdAsignatura()
-            )) {
-                throw new OperacionNoAutorizadaException(
-                    'No puedes modificar calificaciones de otra asignatura.'
-                );
-            }
+        $idCurso = $matriculaPrevia->getIdCurso();
+
+
+        $idProfesorSolicitante = null;
+
+        if ($usuario->getRol() === Rol::Profesor) {
+            $idProfesorSolicitante =
+                $this->obtenerProfesorSolicitante($idSolicitante);
         }
 
-        $nota = $this->validarNota($datos['nota'] ?? null);
 
-        $observaciones = $this->validarObservaciones(
-            $datos['observaciones'] ?? null
-        );
+        // Este método se llama desde una operación HTTP independiente.
+        // No permitimos iniciar otra transacción encima de una existente.
+        if ($this->pdo->inTransaction()) {
+            throw new \LogicException(
+                'Ya existe una transacción activa.'
+            );
+        }
 
-        $calificacion->actualizarNota(
-            $nota,
-            $observaciones,
-            $idProfesor
-        );
+        $this->pdo->beginTransaction();
 
-        $this->calificacionRepository->actualizar($calificacion);
+        try {
 
-        return $calificacion;
+            // Bloquear curso, evaluación y matrícula, en ese orden.
+            $this->bloquearContextoParaRegistro(
+                $idCurso,
+                $idEvaluacion,
+                $idMatricula
+            );
+
+
+            $this->bloquearAsignatura(
+                $calificacionPrevia->getIdAsignatura()
+            );
+
+            if ($idProfesorSolicitante !== null) {
+                $this->bloquearProfesor(
+                    $idProfesorSolicitante,
+                    $idSolicitante
+                );
+            }
+
+
+            $this->confirmarPermisosSolicitante(
+                $idSolicitante,
+                $usuario->getRol()
+            );
+
+
+
+            // Bloquear la calificación después de su contexto.
+            $calificacion = $this->calificacionRepository
+                ->buscarPorIdParaActualizar($idCalificacion)
+                ?? throw new \InvalidArgumentException(
+                    'La calificación no existe.'
+                );
+
+            // Comprobar que las relaciones siguen siendo las mismas.
+            if (
+                $calificacion->getIdMatricula() !== $idMatricula ||
+                $calificacion->getIdEvaluacion() !== $idEvaluacion ||
+                $calificacion->getIdAsignatura() !==
+                    $calificacionPrevia->getIdAsignatura()
+            ) {
+                throw new \RuntimeException(
+                    'La calificación ha cambiado durante la operación.'
+                );
+            }
+
+            // Comprobar que la matrícula, curso, asignatura
+            // y evaluación permiten modificar esta nota.
+            $idCurso = $this->comprobarContextoAcademico(
+                $calificacion->getIdMatricula(),
+                $calificacion->getIdAsignatura(),
+                $calificacion->getIdEvaluacion()
+            );
+
+            if ($usuario->getRol() === Rol::Administrador) {
+
+                // El administrador conserva al profesor responsable.
+                $idProfesor = $calificacion->getIdProfesor();
+
+            } elseif ($usuario->getRol() === Rol::Profesor) {
+
+               if (!$this->profesorAsignado(
+                    $idCurso,
+                    $idProfesorSolicitante,
+                    $calificacion->getIdAsignatura()
+                )) {
+                    throw new OperacionNoAutorizadaException(
+                        'No puedes modificar esta calificación.'
+                    );
+                }
+
+                // Conservamos al profesor responsable original.
+                $idProfesor = $calificacion->getIdProfesor();
+
+            } else {
+
+                throw new OperacionNoAutorizadaException(
+                    'No tienes permisos para modificar calificaciones.'
+                );
+            }
+
+            // Guardamos los valores anteriores antes de modificar.
+            $notaAnterior = $calificacion->getNota();
+
+            $observacionesAnteriores =
+                $calificacion->getObservaciones();
+
+            $profesorAnterior = $calificacion->getIdProfesor();
+
+            // Si nada cambia, no necesitamos UPDATE ni auditoría.
+            if (
+                $notaAnterior === $notaNueva &&
+                $observacionesAnteriores === $observacionesNuevas &&
+                $profesorAnterior === $idProfesor
+            ) {
+                $this->pdo->commit();
+                return $calificacion;
+            }
+
+            // Modificar la entidad.
+            $calificacion->actualizarNota(
+                $notaNueva,
+                $observacionesNuevas,
+                $idProfesor
+            );
+
+            // Primera escritura: actualizar la calificación.
+            $this->calificacionRepository
+                ->actualizar($calificacion);
+
+            // Segunda escritura: registrar el cambio.
+            $this->auditoriaRepository->registrarCambio(
+                idCalificacion: $idCalificacion,
+                idUsuario: $idSolicitante,
+                notaAnterior: $notaAnterior,
+                notaNueva: $notaNueva,
+                observacionesAnteriores: $observacionesAnteriores,
+                observacionesNuevas: $observacionesNuevas
+            );
+
+            // Confirmar ambas operaciones conjuntamente.
+            $this->pdo->commit();
+
+            return $calificacion;
+
+        } catch (\Throwable $e) {
+
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $e;
+        }
     }
+
 
 
 
@@ -436,5 +625,120 @@ class CalificacionService
 
         return $calificacion;
     }
+
+
+
+    private function bloquearContextoParaRegistro(
+        int $idCurso,
+        int $idEvaluacion,
+        int $idMatricula
+    ): void {
+        // 1. Bloquear curso.
+        $stmt = $this->pdo->prepare(
+            "SELECT id_curso FROM cursos
+            WHERE id_curso = :id FOR UPDATE"
+        );
+        $stmt->execute([':id' => $idCurso]);
+
+        if (!$stmt->fetchColumn()) {
+            throw new \InvalidArgumentException(
+                'El curso no existe.'
+            );
+        }
+
+        // 2. Bloquear evaluación.
+        $stmt = $this->pdo->prepare(
+            "SELECT id_evaluacion FROM evaluaciones
+            WHERE id_evaluacion = :id FOR UPDATE"
+        );
+        $stmt->execute([':id' => $idEvaluacion]);
+
+        if (!$stmt->fetchColumn()) {
+            throw new \InvalidArgumentException(
+                'La evaluación no existe.'
+            );
+        }
+
+        // 3. Bloquear matrícula y verificar su curso.
+        $stmt = $this->pdo->prepare(
+            "SELECT id_curso FROM matriculas
+            WHERE id_matricula = :id FOR UPDATE"
+        );
+        $stmt->execute([':id' => $idMatricula]);
+
+        $cursoMatricula = $stmt->fetchColumn();
+
+        if (
+            $cursoMatricula === false ||
+            (int) $cursoMatricula !== $idCurso
+        ) {
+            throw new \InvalidArgumentException(
+                'La matrícula ha cambiado o no existe.'
+            );
+        }
+    }
+
+
+
+    private function bloquearAsignatura(int $idAsignatura): void
+    {
+        $asignatura = $this->asignaturaRepository
+            ->buscarPorIdParaActualizar($idAsignatura);
+
+        if ($asignatura === null || !$asignatura->estaActiva()) {
+            throw new \InvalidArgumentException(
+                'La asignatura no existe o está inactiva.'
+            );
+        }
+    }
+
+    private function bloquearProfesor(
+        int $idProfesor,
+        ?int $idUsuarioSolicitante = null
+    ): void {
+        $profesor = $this->profesorRepository
+            ->buscarPorIdParaActualizar($idProfesor);
+
+        if ($profesor === null || !$profesor->estaActivo()) {
+            throw new OperacionNoAutorizadaException(
+                'El profesor no existe o está inactivo.'
+            );
+        }
+
+        // Si actúa como profesor, comprobar también su vinculación.
+        if (
+            $idUsuarioSolicitante !== null &&
+            $profesor->getIdUsuario() !== $idUsuarioSolicitante
+        ) {
+            throw new OperacionNoAutorizadaException(
+                'El perfil del profesor ya no corresponde al usuario.'
+            );
+        }
+    }
+
+
+
+    private function confirmarPermisosSolicitante(
+        int $idSolicitante,
+        Rol $rolEsperado
+    ): void {
+        $usuario = $this->usuarioRepository
+            ->buscarPorIdParaActualizar($idSolicitante);
+
+        if ($usuario === null || !$usuario->estaActivo()) {
+            throw new UsuarioNoAutenticadoException(
+                'El usuario ya no está activo.'
+            );
+        }
+
+        if ($usuario->getRol() !== $rolEsperado) {
+            throw new OperacionNoAutorizadaException(
+                'Los permisos del usuario han cambiado.'
+            );
+        }
+    }
+
+
+
 
 }

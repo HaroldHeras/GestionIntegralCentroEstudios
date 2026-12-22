@@ -89,6 +89,49 @@
                     >
                 </div>
 
+
+                <hr class="my-4">
+
+                <h2 class="h5 mb-3">Cambiar contraseña</h2>
+
+                <p class="text-muted small">
+                    Deja estos campos vacíos si no quieres
+                    modificar la contraseña del usuario.
+                </p>
+
+                <div class="mb-3">
+                    <label for="nueva_password" class="form-label">
+                        Nueva contraseña
+                    </label>
+
+                    <input
+                        type="password"
+                        class="form-control"
+                        id="nueva_password"
+                        name="nueva_password"
+                        minlength="8"
+                        maxlength="255"
+                        autocomplete="new-password"
+                    >
+                </div>
+
+                <div class="mb-4">
+                    <label for="confirmar_password" class="form-label">
+                        Confirmar nueva contraseña
+                    </label>
+
+                    <input
+                        type="password"
+                        class="form-control"
+                        id="confirmar_password"
+                        name="confirmar_password"
+                        minlength="8"
+                        maxlength="255"
+                        autocomplete="new-password"
+                    >
+                </div>
+
+
                 <div class="mb-3">
                     <label for="rol" class="form-label">
                         Rol

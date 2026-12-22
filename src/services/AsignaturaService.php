@@ -6,6 +6,7 @@ use App\models\Asignatura;
 use App\models\Rol;
 use App\repositories\AsignaturaRepository;
 use App\repositories\UsuarioRepository;
+use PDO;
 use App\exceptions\UsuarioNoAutenticadoException;
 use App\exceptions\OperacionNoAutorizadaException;
 use PDOException;
@@ -14,7 +15,8 @@ class AsignaturaService
 {
     public function __construct(
         private AsignaturaRepository $asignaturaRepository,
-        private UsuarioRepository $usuarioRepository
+        private UsuarioRepository $usuarioRepository,
+        private PDO $pdo
     ) {}
 
     private function exigirAdministrador(int $idSolicitante): void
@@ -135,6 +137,7 @@ class AsignaturaService
         }
     }
 
+    
     public function actualizarAsignatura(
         int $idSolicitante,
         int $idAsignatura,
@@ -143,36 +146,58 @@ class AsignaturaService
     ): Asignatura {
         $this->exigirAdministrador($idSolicitante);
 
-        $asignatura = $this->asignaturaRepository
-            ->buscarPorId($idAsignatura)
-            ?? throw new \InvalidArgumentException(
-                'La asignatura no existe.'
-            );
-
         $v = $this->validarDatos($datos);
 
-        $asignatura->actualizarDatos(
-            $v['codigo'],
-            $v['nombre'],
-            $v['horas_semanales'],
-            $v['descripcion']
-        );
-
-        if ($activa) {
-            $asignatura->activar();
-        } else {
-            $asignatura->desactivar();
+        if ($this->pdo->inTransaction()) {
+            throw new \LogicException(
+                'Ya existe una transacción activa.'
+            );
         }
+
+        $this->pdo->beginTransaction();
 
         try {
-            $this->asignaturaRepository->actualizar($asignatura);
-        } catch (PDOException $e) {
-            $this->gestionarDuplicado($e);
+            $asignatura = $this->asignaturaRepository
+                ->buscarPorIdParaActualizar($idAsignatura)
+                ?? throw new \InvalidArgumentException(
+                    'La asignatura no existe.'
+                );
+
+            $asignatura->actualizarDatos(
+                $v['codigo'],
+                $v['nombre'],
+                $v['horas_semanales'],
+                $v['descripcion']
+            );
+
+            if ($activa) {
+                $asignatura->activar();
+            } else {
+                $asignatura->desactivar();
+            }
+
+            $this->asignaturaRepository->actualizar(
+                $asignatura
+            );
+
+            $this->pdo->commit();
+
+            return $asignatura;
+
+        } catch (\Throwable $e) {
+
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            if ($e instanceof \PDOException) {
+                $this->gestionarDuplicado($e);
+            }
+
             throw $e;
         }
-
-        return $asignatura;
     }
+
 
     private function gestionarDuplicado(PDOException $e): void
     {

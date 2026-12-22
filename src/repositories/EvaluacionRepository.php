@@ -121,6 +121,45 @@ class EvaluacionRepository
         ];
     }
 
+
+
+    public function tieneCalificaciones(int $idEvaluacion): bool
+    {
+        $sql = "SELECT EXISTS (
+                    SELECT 1
+                    FROM calificaciones
+                    WHERE id_evaluacion = :id_evaluacion
+                )";
+
+        $stmt = $this->pdo->prepare($sql);
+
+        $stmt->execute([
+            ':id_evaluacion' => $idEvaluacion
+        ]);
+
+        return (bool) $stmt->fetchColumn();
+    }
+
+
+
+    public function buscarPorIdParaActualizar(
+        int $idEvaluacion
+    ): ?Evaluacion {
+        $stmt = $this->pdo->prepare(
+            "SELECT *
+            FROM evaluaciones
+            WHERE id_evaluacion = :id
+            FOR UPDATE"
+        );
+
+        $stmt->execute([':id' => $idEvaluacion]);
+
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $fila ? $this->hidratarEvaluacion($fila) : null;
+    }
+
+
     private function hidratarEvaluacion(array $fila): Evaluacion
     {
         return new Evaluacion(
@@ -132,4 +171,9 @@ class EvaluacionRepository
             idEvaluacion: (int) $fila['id_evaluacion']
         );
     }
+
+
+
+    
+
 }

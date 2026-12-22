@@ -89,7 +89,7 @@ class UsuarioController
             return;
         }        
 
-        header('Location: index.php?page=usuarios');
+        header('Location: index.php?page=dashboard&tab=usuarios');
         exit();
     }
 
@@ -116,7 +116,9 @@ class UsuarioController
             $inputs = [
                 'nombre_usuario' => $_POST['nombre_usuario'] ?? null,
                 'email' => $_POST['email'] ?? null,
-                'rol' => $_POST['rol'] ?? null
+                'rol' => $_POST['rol'] ?? null,
+                'nueva_password' => $_POST['nueva_password'] ?? '',
+                'confirmar_password' => $_POST['confirmar_password'] ?? ''
             ];
 
             foreach ($inputs as $campo => $valor) {
@@ -126,6 +128,26 @@ class UsuarioController
                     );
                 }
             }
+
+
+            if (
+                $inputs['nueva_password'] !==
+                $inputs['confirmar_password']
+            ) {
+                throw new \InvalidArgumentException(
+                    'Las contraseñas no coinciden.'
+                );
+            }
+
+            if (
+                $inputs['nueva_password'] !== '' &&
+                strlen($inputs['nueva_password']) < 8
+            ) {
+                throw new \InvalidArgumentException(
+                    'La contraseña debe tener al menos 8 caracteres.'
+                );
+            }
+
 
             $rol = Rol::tryFrom($inputs['rol']);
 
@@ -152,7 +174,10 @@ class UsuarioController
                 $inputs['nombre_usuario'],
                 $inputs['email'],
                 $rol,
-                $activo
+                $activo,
+                $inputs['nueva_password'] !== ''
+                    ? $inputs['nueva_password']
+                    : null
             );
 
         } catch (\InvalidArgumentException | UsuarioDuplicadoException $e) {
@@ -168,7 +193,73 @@ class UsuarioController
 
         $_SESSION['flash_success'] = 'Usuario actualizado correctamente.';
 
-        header('Location: index.php?page=usuarios');
+        header('Location: index.php?page=dashboard&tab=usuarios');
+        exit;
+    }
+
+
+
+
+    public function mostrarPerfil(Usuario $usuario): void
+    {
+        $error_message = $_SESSION['flash_error'] ?? null;
+        $success_message = $_SESSION['flash_success'] ?? null;
+
+        unset(
+            $_SESSION['flash_error'],
+            $_SESSION['flash_success']
+        );
+
+        require __DIR__ . '/../../../views/usuarios/perfil.php';
+    }
+
+    public function guardarPerfil(Usuario $usuario): void
+    {
+        try {
+            $inputs = [
+                'nombre_usuario' => $_POST['nombre_usuario'] ?? null,
+                'email' => $_POST['email'] ?? null,
+                'password_actual' => $_POST['password_actual'] ?? null,
+                'nueva_password' => $_POST['nueva_password'] ?? null,
+                'confirmar_password' => $_POST['confirmar_password'] ?? null
+            ];
+
+            foreach ($inputs as $campo => $valor) {
+                if (!is_string($valor)) {
+                    throw new \InvalidArgumentException(
+                        "El campo {$campo} no es válido."
+                    );
+                }
+            }
+
+            if (
+                $inputs['nueva_password'] !==
+                $inputs['confirmar_password']
+            ) {
+                throw new \InvalidArgumentException(
+                    'Las contraseñas no coinciden.'
+                );
+            }
+
+            $this->usuarioService->actualizarPerfil(
+                $usuario->getIdUsuario(),
+                $inputs['nombre_usuario'],
+                $inputs['email'],
+                $inputs['password_actual'],
+                $inputs['nueva_password']
+            );
+
+            $_SESSION['flash_success'] =
+                'Perfil actualizado correctamente.';
+
+        } catch (
+            \InvalidArgumentException |
+            UsuarioDuplicadoException $e
+        ) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        }
+
+        header('Location: index.php?page=dashboard&tab=perfil');
         exit;
     }
 

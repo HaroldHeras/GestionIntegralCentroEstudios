@@ -117,7 +117,7 @@ class ProfesorController
         $_SESSION['flash_success'] =
             'Profesor registrado correctamente.';
 
-        header('Location: index.php?page=profesores');
+        header('Location: index.php?page=dashboard&tab=profesores');
         exit;
     }
 
@@ -215,7 +215,7 @@ class ProfesorController
         $_SESSION['flash_success'] =
             'Acceso del profesor configurado correctamente.';
 
-        header('Location: index.php?page=profesores');
+        header('Location: index.php?page=dashboard&tab=profesores');
         exit;
     }
 
@@ -306,7 +306,7 @@ class ProfesorController
         $_SESSION['flash_success'] =
             'Profesor actualizado correctamente.';
 
-        header('Location: index.php?page=profesores');
+        header('Location: index.php?page=dashboard&tab=profesores');
         exit;
     }
 

@@ -48,7 +48,7 @@ class AlumnoController
         }
 
         $_SESSION['flash_success'] = 'Alumno registrado correctamente.';
-        header('Location: index.php?page=alumnos');
+        header('Location: index.php?page=dashboard&tab=alumnos');
         exit;
     }
 
@@ -104,7 +104,7 @@ class AlumnoController
         }
 
         $_SESSION['flash_success'] = 'Alumno actualizado correctamente.';
-        header('Location: index.php?page=alumnos');
+        header('Location: index.php?page=dashboard&tab=alumnos');
         exit;
     }
 

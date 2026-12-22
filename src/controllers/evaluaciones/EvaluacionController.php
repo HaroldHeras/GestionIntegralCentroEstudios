@@ -53,7 +53,7 @@ class EvaluacionController
         $_SESSION['flash_success'] =
             'Evaluación registrada correctamente.';
 
-        header('Location: index.php?page=evaluaciones');
+        header('Location: index.php?page=dashboard&tab=evaluaciones');
         exit;
     }
 
@@ -102,7 +102,7 @@ class EvaluacionController
         $_SESSION['flash_success'] =
             'Evaluación actualizada correctamente.';
 
-        header('Location: index.php?page=evaluaciones');
+        header('Location: index.php?page=dashboard&tab=evaluaciones');
         exit;
     }
 

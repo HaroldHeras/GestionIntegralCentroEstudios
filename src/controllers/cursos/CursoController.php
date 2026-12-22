@@ -54,7 +54,7 @@ class CursoController
         $_SESSION['flash_success'] =
             'Curso registrado correctamente.';
 
-        header('Location: index.php?page=cursos');
+        header('Location: index.php?page=dashboard&tab=cursos');
         exit;
     }
 
@@ -115,7 +115,7 @@ class CursoController
         $_SESSION['flash_success'] =
             'Curso actualizado correctamente.';
 
-        header('Location: index.php?page=cursos');
+        header('Location: index.php?page=dashboard&tab=cursos');
         exit;
     }
 

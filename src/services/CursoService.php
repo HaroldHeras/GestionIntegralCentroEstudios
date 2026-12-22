@@ -6,6 +6,7 @@ use App\models\Curso;
 use App\models\Rol;
 use App\repositories\CursoRepository;
 use App\repositories\UsuarioRepository;
+use PDO;
 use App\exceptions\UsuarioNoAutenticadoException;
 use App\exceptions\OperacionNoAutorizadaException;
 use DateTimeImmutable;
@@ -15,7 +16,8 @@ class CursoService
 {
     public function __construct(
         private CursoRepository $cursoRepository,
-        private UsuarioRepository $usuarioRepository
+        private UsuarioRepository $usuarioRepository,
+        private PDO $pdo
     ) {}
 
     private function exigirAdministrador(int $idSolicitante): void
@@ -187,6 +189,7 @@ class CursoService
         }
     }
 
+    
     public function actualizarCurso(
         int $idSolicitante,
         int $idCurso,
@@ -195,38 +198,79 @@ class CursoService
     ): Curso {
         $this->exigirAdministrador($idSolicitante);
 
-        $curso = $this->cursoRepository->buscarPorId($idCurso)
-            ?? throw new \InvalidArgumentException('El curso no existe.');
-
         $v = $this->validarDatos($datos);
 
-        $curso->actualizarDatos(
-            $v['codigo'],
-            $v['nombre'],
-            $v['nivel'],
-            $v['grupo'],
-            $v['anio_academico'],
-            $v['turno'],
-            $v['fecha_inicio'],
-            $v['fecha_fin'],
-            $v['aula']
-        );
-
-        if ($activo) {
-            $curso->activar();
-        } else {
-            $curso->desactivar();
+        if ($this->pdo->inTransaction()) {
+            throw new \LogicException(
+                'Ya existe una transacción activa.'
+            );
         }
+
+        $this->pdo->beginTransaction();
 
         try {
+            $curso = $this->cursoRepository
+                ->buscarPorIdParaActualizar($idCurso)
+                ?? throw new \InvalidArgumentException(
+                    'El curso no existe.'
+                );
+
+            if (
+                $curso->getAnioAcademico() !== $v['anio_academico'] &&
+                $this->cursoRepository->tieneCalificaciones($idCurso)
+            ) {
+                throw new \InvalidArgumentException(
+                    'No puedes modificar el año académico de '
+                    . 'un curso con calificaciones registradas.'
+                );
+            }
+
+            $curso->actualizarDatos(
+                $v['codigo'],
+                $v['nombre'],
+                $v['nivel'],
+                $v['grupo'],
+                $v['anio_academico'],
+                $v['turno'],
+                $v['fecha_inicio'],
+                $v['fecha_fin'],
+                $v['aula']
+            );
+
+            if ($activo) {
+                $curso->activar();
+            } else {
+                $curso->desactivar();
+            }
+
             $this->cursoRepository->actualizar($curso);
-        } catch (PDOException $e) {
-            $this->gestionarDuplicado($e);
+
+            $this->pdo->commit();
+
+            return $curso;
+
+        } catch (\Throwable $e) {
+
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            if (
+                $e instanceof \PDOException &&
+                ($e->errorInfo[1] ?? null) === 1062
+            ) {
+                throw new \InvalidArgumentException(
+                    'Ya existe un curso con ese código '
+                    . 'en el mismo año académico.',
+                    0,
+                    $e
+                );
+            }
+
             throw $e;
         }
-
-        return $curso;
     }
+
 
     private function gestionarDuplicado(PDOException $e): void
     {

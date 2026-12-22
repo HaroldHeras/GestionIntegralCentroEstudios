@@ -39,10 +39,31 @@ use App\controllers\evaluaciones\EvaluacionController;
 use App\repositories\CalificacionRepository;
 use App\services\CalificacionService;
 use App\controllers\calificaciones\CalificacionController;
+use App\services\BoletinPdfService;
+use App\controllers\pdf\BoletinPdfController;
+use App\repositories\CalificacionAuditoriaRepository;
+use App\repositories\LoginRateLimitRepository;
 
 // 1. Cargar variables de entorno.
 $dotenv = Dotenv\Dotenv::createImmutable(dirname(__DIR__));
 $dotenv->safeLoad();
+
+
+
+$entorno = $_ENV['APP_ENV'] ?? 'production';
+$esProduccion = $entorno === 'production';
+
+if ($esProduccion) {
+    ini_set('display_errors', '0');
+    ini_set('display_startup_errors', '0');
+    ini_set('log_errors', '1');
+    error_reporting(E_ALL);
+} else {
+    ini_set('display_errors', '1');
+    ini_set('log_errors', '1');
+    error_reporting(E_ALL);
+}
+
 
 
 // 2. Configurar las sesiones.
@@ -52,7 +73,7 @@ ini_set('session.use_only_cookies', '1');
 session_set_cookie_params([
     'lifetime' => 0,
     'path' => '/',
-    'secure' => ($_ENV['APP_ENV'] ?? '') !== 'local',
+    'secure' => $esProduccion ,
     'httponly' => true,
     'samesite' => 'Lax'
 ]);
@@ -74,6 +95,10 @@ try {
     ) {
         $_SESSION['csrf_token'] = $csrfService->generarToken();
     }
+
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('X-Frame-Options: DENY');
 
     // 4. Inicializar las dependencias.
     $database = new DatabaseConnection();
@@ -103,11 +128,13 @@ try {
     $asignaturaRepository = new AsignaturaRepository($pdo);
     $cursoService = new CursoService(
         $cursoRepository,
-        $usuarioRepository
+        $usuarioRepository,
+        $pdo
     );
     $asignaturaService = new AsignaturaService(
         $asignaturaRepository,
-        $usuarioRepository
+        $usuarioRepository,
+        $pdo
     );
     $cursoController = new CursoController($cursoService);
     $asignaturaController = new AsignaturaController($asignaturaService);
@@ -118,7 +145,8 @@ try {
         $cursoRepository,
         $profesorRepository,
         $asignaturaRepository,
-        $usuarioRepository
+        $usuarioRepository,
+        $pdo
     );
     $cursoProfesorController = new CursoProfesorController(
         $cursoProfesorService
@@ -129,7 +157,8 @@ try {
         $matriculaRepository,
         $alumnoRepository,
         $cursoRepository,
-        $usuarioRepository
+        $usuarioRepository,
+        $pdo
     );
     $matriculaController = new MatriculaController($matriculaService);
 
@@ -137,14 +166,17 @@ try {
     $evaluacionRepository = new EvaluacionRepository($pdo);
     $evaluacionService = new EvaluacionService(
         $evaluacionRepository,
-        $usuarioRepository
+        $usuarioRepository,
+        $pdo
     );
     $evaluacionController = new EvaluacionController(
         $evaluacionService
     );
 
 
+    
     $calificacionRepository = new CalificacionRepository($pdo);
+    $auditoriaRepository = new CalificacionAuditoriaRepository($pdo);
     $calificacionService = new CalificacionService(
         $calificacionRepository,
         $matriculaRepository,
@@ -153,7 +185,9 @@ try {
         $evaluacionRepository,
         $profesorRepository,
         $cursoProfesorRepository,
-        $usuarioRepository
+        $usuarioRepository,
+        $auditoriaRepository,
+        $pdo
     );
     $calificacionController = new CalificacionController(
         $calificacionService
@@ -161,8 +195,23 @@ try {
 
 
 
+    $boletinPdfService = new BoletinPdfService(
+        $usuarioRepository,
+        $matriculaRepository,
+        $alumnoRepository,
+        $cursoRepository,
+        $calificacionRepository
+    );
+    $boletinPdfController = new BoletinPdfController(
+        $boletinPdfService
+    );
+
     $authService = new AuthService($usuarioRepository);
-    $authController = new AuthController($authService);
+    $loginRateLimitRepository = new LoginRateLimitRepository($pdo);
+    $authController = new AuthController(
+        $authService,
+        $loginRateLimitRepository
+    );
     $authMiddleware = new AuthMiddleware($authService);
 
 } catch (Throwable $e) {
@@ -256,8 +305,92 @@ switch ($pagina) {
             exit;
         }
 
-        // Solo llegamos aquí si el usuario está autenticado y activo.
-        require __DIR__ . '/../views/dashboard.php';      
+
+        
+        $esAdministrador = $usuario->getRol() === Rol::Administrador;
+
+        $tabPrincipal = $esAdministrador ? 'usuarios' : 'perfil';
+
+        $pestanasAdmin = [
+            'usuarios',
+            'profesores',
+            'alumnos',
+            'cursos',
+            'asignaturas',
+            'matriculas',
+            'evaluaciones',
+            'notas'
+        ];
+
+        $pestanasProfesor = ['perfil', 'notas'];
+
+        $pestanasPermitidas = $esAdministrador
+            ? $pestanasAdmin
+            : $pestanasProfesor;
+
+        $tab = $_GET['tab'] ?? $tabPrincipal;
+
+        if (
+            !is_string($tab) ||
+            !in_array($tab, $pestanasPermitidas, true)
+        ) {
+            $tab = $tabPrincipal;
+        }
+
+        // Cargamos solamente los datos de la pestaña seleccionada.
+        switch ($tab) {
+            case 'usuarios':
+                $usuarios = $usuarioService->listarUsuarios(
+                    $usuario
+                );
+                break;
+
+            case 'profesores':
+                $profesores = $profesorService->listarProfesores(
+                    $usuario->getIdUsuario()
+                );
+                break;
+
+            case 'alumnos':
+                $alumnos = $alumnoService->listarAlumnos(
+                    $usuario->getIdUsuario()
+                );
+                break;
+
+            case 'cursos':
+                $cursos = $cursoService->listarCursos(
+                    $usuario->getIdUsuario()
+                );
+                break;
+
+            case 'asignaturas':
+                $asignaturas = $asignaturaService->listarAsignaturas(
+                    $usuario->getIdUsuario()
+                );
+                break;
+
+            case 'matriculas':
+                $matriculas = $matriculaService->listarMatriculas(
+                    $usuario->getIdUsuario()
+                );
+                break;
+
+            case 'evaluaciones':
+                $evaluaciones = $evaluacionService->listarEvaluaciones(
+                    $usuario->getIdUsuario()
+                );
+                break;
+
+            case 'notas':
+                $calificaciones = $calificacionService->listarCalificaciones(
+                    $usuario->getIdUsuario()
+                );
+                break;
+        }
+
+        
+        require __DIR__ . '/../views/dashboard.php';
+    
 
         break;
 
@@ -430,6 +563,55 @@ switch ($pagina) {
         }
 
         break;
+
+
+    
+    case 'perfil':
+
+        if (!in_array($metodo, ['GET', 'POST'], true)) {
+            header('Allow: GET, POST');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Profesor
+            );
+
+            if ($metodo === 'GET') {
+                $usuarioController->mostrarPerfil($usuario);
+
+            } else {
+                $csrfMiddleware->exigirTokenValido(
+                    $_SESSION['csrf_token'] ?? null,
+                    $_POST['csrf_token'] ?? null
+                );
+
+                $usuarioController->guardarPerfil($usuario);
+            }
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            http_response_code(403);
+            exit('No tienes permisos para acceder al perfil.');
+
+        } catch (CsrfTokenInvalidoException $e) {
+
+            http_response_code(403);
+            exit('Solicitud no válida.');
+        }
+
+        break;
+
 
 
 
@@ -1451,6 +1633,63 @@ switch ($pagina) {
         }
 
         break;
+
+
+    
+    case 'matriculas-boletin':
+
+        if ($metodo !== 'GET') {
+            header('Allow: GET');
+            http_response_code(405);
+            exit('Método no permitido.');
+        }
+
+        try {
+            $usuario = $authMiddleware->exigirRol(
+                $_SESSION['id_usuario'] ?? null,
+                Rol::Administrador
+            );
+
+            $idMatricula = filter_var(
+                $_GET['id'] ?? null,
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+
+            if (!is_int($idMatricula)) {
+                http_response_code(400);
+                exit('ID de matrícula no válido.');
+            }
+
+            $boletinPdfController->descargar(
+                $usuario,
+                $idMatricula
+            );
+
+        } catch (UsuarioNoAutenticadoException $e) {
+
+            unset($_SESSION['id_usuario']);
+
+            header('Location: index.php?page=login');
+            exit;
+
+        } catch (OperacionNoAutorizadaException $e) {
+
+            http_response_code(403);
+            exit('No tienes permisos para descargar este boletín.');
+
+        } catch (\InvalidArgumentException $e) {
+
+            http_response_code(404);
+            exit('Matrícula no encontrada.');
+        }
+
+        break;
+
+
+
+
+
 
     
 

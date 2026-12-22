@@ -54,7 +54,7 @@ class AsignaturaController
         $_SESSION['flash_success'] =
             'Asignatura registrada correctamente.';
 
-        header('Location: index.php?page=asignaturas');
+        header('Location: index.php?page=dashboard&tab=asignaturas');
         exit;
     }
 
@@ -118,7 +118,7 @@ class AsignaturaController
         $_SESSION['flash_success'] =
             'Asignatura actualizada correctamente.';
 
-        header('Location: index.php?page=asignaturas');
+        header('Location: index.php?page=dashboard&tab=asignaturas');
         exit;
     }
 

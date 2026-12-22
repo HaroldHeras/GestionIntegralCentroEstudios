@@ -91,6 +91,28 @@ class AsignaturaRepository
         ];
     }
 
+
+
+    public function buscarPorIdParaActualizar(
+        int $idAsignatura
+    ): ?Asignatura {
+        $stmt = $this->pdo->prepare(
+            "SELECT *
+            FROM asignaturas
+            WHERE id_asignatura = :id
+            FOR UPDATE"
+        );
+
+        $stmt->execute([':id' => $idAsignatura]);
+
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $fila
+            ? $this->hidratarAsignatura($fila)
+            : null;
+    }
+
+
     private function hidratarAsignatura(array $fila): Asignatura
     {
         return new Asignatura(

@@ -1,3 +1,6 @@
 Proyecto_centro_de_estudios.pdf
-.env
+/.env
+/.env.*
+!/.env.example
 /vendor/
+/logs/

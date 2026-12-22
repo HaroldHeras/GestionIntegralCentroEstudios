@@ -404,13 +404,7 @@ class ProfesorService
 
         $this->exigirAdministrador($idSolicitante);
 
-        $profesor = $this->profesorRepository->buscarPorId($idProfesor);
-
-        if ($profesor === null) {
-            throw new \InvalidArgumentException(
-                'El profesor no existe.'
-            );
-        }
+        
 
         $longitudes = [
             'nif' => 15,
@@ -477,29 +471,57 @@ class ProfesorService
             }
         }
 
-        $profesor->actualizarDatos(
-            $valores['nif'],
-            $valores['nombre'],
-            $valores['apellidos'],
-            $fechaNacimiento,
-            $valores['telefono'],
-            $valores['email'],
-            $valores['direccion'],
-            $valores['especialidad']
-        );
-
-        if ($activo) {
-            $profesor->activar();
-        } else {
-            $profesor->desactivar();
+        
+        if ($this->pdo->inTransaction()) {
+            throw new \LogicException(
+                'Ya existe una transacción activa.'
+            );
         }
 
+        $this->pdo->beginTransaction();
+
         try {
-            $this->profesorRepository->actualizar($profesor);
+            $profesor = $this->profesorRepository
+                ->buscarPorIdParaActualizar($idProfesor)
+                ?? throw new \InvalidArgumentException(
+                    'El profesor no existe.'
+                );
 
-        } catch (\PDOException $e) {
+            $profesor->actualizarDatos(
+                $valores['nif'],
+                $valores['nombre'],
+                $valores['apellidos'],
+                $fechaNacimiento,
+                $valores['telefono'],
+                $valores['email'],
+                $valores['direccion'],
+                $valores['especialidad']
+            );
 
-            if (($e->errorInfo[1] ?? null) === 1062) {
+            if ($activo) {
+                $profesor->activar();
+            } else {
+                $profesor->desactivar();
+            }
+
+            $this->profesorRepository->actualizar(
+                $profesor
+            );
+
+            $this->pdo->commit();
+
+            return $profesor;
+
+        } catch (\Throwable $e) {
+
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            if (
+                $e instanceof \PDOException &&
+                ($e->errorInfo[1] ?? null) === 1062
+            ) {
                 throw new \InvalidArgumentException(
                     'Ya existe otro profesor con ese NIF o correo electrónico.',
                     0,
@@ -510,7 +532,6 @@ class ProfesorService
             throw $e;
         }
 
-        return $profesor;
     }
 
 

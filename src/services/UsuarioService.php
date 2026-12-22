@@ -170,7 +170,8 @@ class UsuarioService
         string $nombreUsuario,
         string $email,
         Rol $nuevoRol,
-        bool $nuevoEstado
+        bool $nuevoEstado,
+        ?string $nuevaPassword = null
     ): Usuario {
 
         $nombreUsuario = trim($nombreUsuario);
@@ -195,6 +196,16 @@ class UsuarioService
             );
         }
 
+        if (
+            $nuevaPassword !== null &&
+            $nuevaPassword !== '' &&
+            mb_strlen($nuevaPassword) < 8
+        ) {
+            throw new \InvalidArgumentException(
+                'La contraseña debe tener al menos 8 caracteres.'
+            );
+        }
+
         // Bloqueo compartido por las operaciones que modifican
         // el número de administradores activos.
         $bloqueo = $this->pdo->query(
@@ -210,9 +221,9 @@ class UsuarioService
         try {
             $this->pdo->beginTransaction();
 
-            // Comprobar solicitante.
+            // Bloquear al administrador solicitante.
             $solicitante = $this->usuarioRepository
-                ->buscarPorId($idSolicitante);
+                ->buscarPorIdParaActualizar($idSolicitante);
 
             if ($solicitante === null || !$solicitante->estaActivo()) {
                 throw new UsuarioNoAutenticadoException(
@@ -226,9 +237,9 @@ class UsuarioService
                 );
             }
 
-            // Recuperar usuario a modificar.
+            // Bloquear el usuario que vamos a modificar.
             $usuario = $this->usuarioRepository
-                ->buscarPorId($idUsuarioModificar);
+                ->buscarPorIdParaActualizar($idUsuarioModificar);
 
             if ($usuario === null) {
                 throw new \InvalidArgumentException(
@@ -256,6 +267,22 @@ class UsuarioService
 
             // Persistir cambios.
             $this->usuarioRepository->actualizar($usuario);
+
+            // Cambiar contraseña solamente si se ha indicado una.
+            if (
+                $nuevaPassword !== null &&
+                $nuevaPassword !== ''
+            ) {
+                $passwordHash = password_hash(
+                    $nuevaPassword,
+                    PASSWORD_DEFAULT
+                );
+
+                $this->usuarioRepository->actualizarPasswordHash(
+                    $idUsuarioModificar,
+                    $passwordHash
+                );
+            }
 
             $this->pdo->commit();
 
@@ -335,6 +362,113 @@ class UsuarioService
 
         return $usuario;
     }
+
+
+
+    public function actualizarPerfil(
+        int $idSolicitante,
+        string $nombreUsuario,
+        string $email,
+        string $passwordActual,
+        string $nuevaPassword
+    ): Usuario {
+        $nombreUsuario = trim($nombreUsuario);
+        $email = trim($email);
+
+        if (
+            $nombreUsuario === '' ||
+            mb_strlen($nombreUsuario) > 50 ||
+            str_contains($nombreUsuario, '@')
+        ) {
+            throw new \InvalidArgumentException(
+                'Nombre de usuario no válido.'
+            );
+        }
+
+        if (
+            mb_strlen($email) > 150 ||
+            !filter_var($email, FILTER_VALIDATE_EMAIL)
+        ) {
+            throw new \InvalidArgumentException(
+                'Correo electrónico no válido.'
+            );
+        }
+
+        if (
+            $nuevaPassword !== '' &&
+            (
+                strlen($nuevaPassword) > 255 ||
+                mb_strlen($nuevaPassword) < 8
+            )
+        ) {
+            throw new \InvalidArgumentException(
+                'La nueva contraseña debe tener entre 8 y 255 caracteres.'
+            );
+        }
+
+        if ($this->pdo->inTransaction()) {
+            throw new \LogicException(
+                'Ya existe una transacción activa.'
+            );
+        }
+
+        $this->pdo->beginTransaction();
+
+        try {
+            $usuario = $this->usuarioRepository
+                ->buscarPorIdParaActualizar($idSolicitante);
+
+            if ($usuario === null || !$usuario->estaActivo()) {
+                throw new UsuarioNoAutenticadoException(
+                    'El usuario no está activo.'
+                );
+            }
+
+            // Para cambiar la contraseña, exigir la actual.
+            if ($nuevaPassword !== '') {
+
+                if (!password_verify(
+                    $passwordActual,
+                    $usuario->getPasswordHash()
+                )) {
+                    throw new \InvalidArgumentException(
+                        'La contraseña actual es incorrecta.'
+                    );
+                }
+
+                $passwordHash = password_hash(
+                    $nuevaPassword,
+                    PASSWORD_DEFAULT
+                );
+            }
+
+            // Solo modificamos nombre y correo.
+            $usuario->cambiarNombreUsuario($nombreUsuario);
+            $usuario->cambiarEmail($email);
+
+            $this->usuarioRepository->actualizar($usuario);
+
+            if ($nuevaPassword !== '') {
+                $this->usuarioRepository->actualizarPasswordHash(
+                    $idSolicitante,
+                    $passwordHash
+                );
+            }
+
+            $this->pdo->commit();
+
+            return $usuario;
+
+        } catch (\Throwable $e) {
+
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $e;
+        }
+    }
+
 
 
 }  

@@ -79,7 +79,7 @@ class CalificacionController
         $_SESSION['flash_success'] =
             'Calificación registrada correctamente.';
 
-        header('Location: index.php?page=calificaciones');
+        header('Location: index.php?page=dashboard&tab=notas');
         exit;
     }
 
@@ -129,7 +129,7 @@ class CalificacionController
         $_SESSION['flash_success'] =
             'Calificación actualizada correctamente.';
 
-        header('Location: index.php?page=calificaciones');
+        header('Location: index.php?page=dashboard&tab=notas');
         exit;
     }
 

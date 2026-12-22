@@ -9,14 +9,14 @@ namespace App\controllers\auth;
 // Importamos el modelo que necesita este controlador
 use App\services\AuthService;
 use App\exceptions\CredencialesInvalidasException;
+use App\repositories\LoginRateLimitRepository;
 
 class AuthController {
-    private readonly AuthService $authService;
 
-    public function __construct(AuthService $authService)
-    {
-        $this->authService = $authService;
-    }
+   public function __construct(
+        private readonly AuthService $authService,
+        private readonly LoginRateLimitRepository $rateLimitRepository
+    ) {}
 
     /**
      * Procesa el envío del formulario de Login (POST)
@@ -33,15 +33,54 @@ class AuthController {
             }
 
             // 1. VALIDACIÓN EN SERVIDOR (Backend - Tu última línea de defensa)
-            $usernameOrEmail = isset($_POST['username_or_email']) ? trim($_POST['username_or_email']) : '';
-            $password        = isset($_POST['password']) ? $_POST['password'] : '';
+            
+            $usernameOrEmail = $_POST['username_or_email'] ?? '';
+            $password = $_POST['password'] ?? '';
+
+            if (
+                !is_string($usernameOrEmail) ||
+                !is_string($password)
+            ) {
+                http_response_code(400);
+                exit('Solicitud no válida.');
+            }
+
+            $usernameOrEmail = trim($usernameOrEmail);
+
+
+            // Obtener la IP desde la conexión con el servidor.
+            // No confiamos en cabeceras enviadas por el cliente.
+            $ip = $_SERVER['REMOTE_ADDR'] ?? null;
+
+            if (!is_string($ip) || $ip === '') {
+                throw new \RuntimeException(
+                    'No se pudo identificar el origen de la petición.'
+                );
+            }
+
+            if (!$this->rateLimitRepository->registrarIntento($ip)) {
+
+                http_response_code(429);
+
+                header(
+                    'Retry-After: ' .
+                    $this->rateLimitRepository->segundosParaReintentar()
+                );
+
+                $_SESSION['flash_error'] =
+                    'Demasiados intentos de acceso. Inténtalo más tarde.';
+
+                require __DIR__ . '/../../../views/auth/login.php';
+                return;
+            }
 
             // Si saltándose el JavaScript envían campos vacíos, disparamos error
             if ($usernameOrEmail==='' || $password==='') {
-                $error_message = "Todos los campos son obligatorios.";
-                include 'views/auth/login.php';
+                $_SESSION['flash_error'] = "Todos los campos son obligatorios.";
+                require __DIR__ . '/../../../views/auth/login.php';
                 return;
             }
+
 
             $usuario = $this->authService->autenticar(
                 $usernameOrEmail,
@@ -53,8 +92,8 @@ class AuthController {
             $_SESSION['id_usuario'] = $usuario->getIdUsuario();
 
             // Redirigimos al punto de entrada solicitando la página principal del CRM
-                header('Location: index.php?page=dashboard');
-                exit;
+            header('Location: index.php?page=dashboard');
+            exit;
         }catch(CredencialesInvalidasException $e) {
                 $_SESSION['flash_error'] = $e->getMessage();
                 require __DIR__ . '/../../../views/auth/login.php';

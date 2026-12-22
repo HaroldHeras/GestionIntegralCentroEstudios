@@ -9,6 +9,7 @@ use App\repositories\MatriculaRepository;
 use App\repositories\AlumnoRepository;
 use App\repositories\CursoRepository;
 use App\repositories\UsuarioRepository;
+use PDO;
 use App\exceptions\UsuarioNoAutenticadoException;
 use App\exceptions\OperacionNoAutorizadaException;
 use DateTimeImmutable;
@@ -20,7 +21,8 @@ class MatriculaService
         private MatriculaRepository $matriculaRepository,
         private AlumnoRepository $alumnoRepository,
         private CursoRepository $cursoRepository,
-        private UsuarioRepository $usuarioRepository
+        private UsuarioRepository $usuarioRepository,
+        private PDO $pdo
     ) {}
 
     private function exigirAdministrador(int $idSolicitante): void
@@ -137,6 +139,7 @@ class MatriculaService
         }
     }
 
+    
     public function actualizarMatricula(
         int $idSolicitante,
         int $idMatricula,
@@ -144,12 +147,7 @@ class MatriculaService
     ): Matricula {
         $this->exigirAdministrador($idSolicitante);
 
-        $matricula = $this->matriculaRepository
-            ->buscarPorId($idMatricula)
-            ?? throw new \InvalidArgumentException(
-                'La matrícula no existe.'
-            );
-
+        // Validación de datos antes de iniciar la transacción.
         $estadoRecibido = $datos['estado'] ?? null;
 
         if (!is_string($estadoRecibido)) {
@@ -170,13 +168,70 @@ class MatriculaService
             $datos['observaciones'] ?? null
         );
 
-        $matricula->cambiarEstado($estado);
-        $matricula->actualizarObservaciones($observaciones);
+        // Lectura preliminar para identificar el curso.
+        $matriculaPrevia = $this->matriculaRepository
+            ->buscarPorId($idMatricula)
+            ?? throw new \InvalidArgumentException(
+                'La matrícula no existe.'
+            );
 
-        $this->matriculaRepository->actualizar($matricula);
+        $idCurso = $matriculaPrevia->getIdCurso();
 
-        return $matricula;
+        if ($this->pdo->inTransaction()) {
+            throw new \LogicException(
+                'Ya existe una transacción activa.'
+            );
+        }
+
+        $this->pdo->beginTransaction();
+
+        try {
+            // 1. Bloquear primero el curso.
+            $curso = $this->cursoRepository
+                ->buscarPorIdParaActualizar($idCurso)
+                ?? throw new \InvalidArgumentException(
+                    'El curso no existe.'
+                );
+
+            // 2. Bloquear después la matrícula.
+            $matricula = $this->matriculaRepository
+                ->buscarPorIdParaActualizar($idMatricula)
+                ?? throw new \InvalidArgumentException(
+                    'La matrícula no existe.'
+                );
+
+            // Confirmar que sigue perteneciendo al mismo curso.
+            if ($matricula->getIdCurso() !== $idCurso) {
+                throw new \RuntimeException(
+                    'La matrícula ha cambiado durante la operación.'
+                );
+            }
+
+            // 3. Actualizar estado y observaciones.
+            $matricula->cambiarEstado($estado);
+            $matricula->actualizarObservaciones(
+                $observaciones
+            );
+
+            $this->matriculaRepository->actualizar(
+                $matricula
+            );
+
+            // 4. Confirmar los cambios.
+            $this->pdo->commit();
+
+            return $matricula;
+
+        } catch (\Throwable $e) {
+
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $e;
+        }
     }
+
 
     private function validarId(mixed $id): int
     {

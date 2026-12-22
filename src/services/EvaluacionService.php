@@ -6,6 +6,7 @@ use App\models\Evaluacion;
 use App\models\Rol;
 use App\repositories\EvaluacionRepository;
 use App\repositories\UsuarioRepository;
+use PDO;
 use App\exceptions\UsuarioNoAutenticadoException;
 use App\exceptions\OperacionNoAutorizadaException;
 use DateTimeImmutable;
@@ -15,7 +16,8 @@ class EvaluacionService
 {
     public function __construct(
         private EvaluacionRepository $evaluacionRepository,
-        private UsuarioRepository $usuarioRepository
+        private UsuarioRepository $usuarioRepository,
+        private PDO $pdo
     ) {}
 
     private function exigirAdministrador(int $idSolicitante): void
@@ -80,6 +82,7 @@ class EvaluacionService
         }
     }
 
+    
     public function actualizarEvaluacion(
         int $idSolicitante,
         int $idEvaluacion,
@@ -87,32 +90,70 @@ class EvaluacionService
     ): Evaluacion {
         $this->exigirAdministrador($idSolicitante);
 
-        $evaluacion = $this->evaluacionRepository
-            ->buscarPorId($idEvaluacion)
-            ?? throw new \InvalidArgumentException(
-                'La evaluación no existe.'
-            );
-
         $v = $this->validarDatos($datos);
 
-        $evaluacion->actualizarDatos(
-            $v['nombre'],
-            $v['anio_academico'],
-            $v['fecha_inicio'],
-            $v['fecha_fin'],
-            $v['porcentaje']
-        );
-
-        try {
-            $this->evaluacionRepository->actualizar($evaluacion);
-
-        } catch (PDOException $e) {
-            $this->gestionarDuplicado($e);
-            throw $e;
+        if ($this->pdo->inTransaction()) {
+            throw new \LogicException(
+                'Ya existe una transacción activa.'
+            );
         }
 
-        return $evaluacion;
+        $this->pdo->beginTransaction();
+
+        try {
+            $evaluacion = $this->evaluacionRepository
+                ->buscarPorIdParaActualizar($idEvaluacion)
+                ?? throw new \InvalidArgumentException(
+                    'La evaluación no existe.'
+                );
+
+            if (
+                $evaluacion->getAnioAcademico() !== $v['anio_academico'] &&
+                $this->evaluacionRepository
+                    ->tieneCalificaciones($idEvaluacion)
+            ) {
+                throw new \InvalidArgumentException(
+                    'No puedes modificar el año académico de '
+                    . 'una evaluación con calificaciones registradas.'
+                );
+            }
+
+            $evaluacion->actualizarDatos(
+                $v['nombre'],
+                $v['anio_academico'],
+                $v['fecha_inicio'],
+                $v['fecha_fin'],
+                $v['porcentaje']
+            );
+
+            $this->evaluacionRepository->actualizar($evaluacion);
+
+            $this->pdo->commit();
+
+            return $evaluacion;
+
+        } catch (\Throwable $e) {
+
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            if (
+                $e instanceof \PDOException &&
+                ($e->errorInfo[1] ?? null) === 1062
+            ) {
+                throw new \InvalidArgumentException(
+                    'Ya existe una evaluación con ese nombre '
+                    . 'para ese año académico.',
+                    0,
+                    $e
+                );
+            }
+
+            throw $e;
+        }
     }
+
 
     private function validarDatos(array $datos): array
     {

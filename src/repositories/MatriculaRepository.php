@@ -63,6 +63,30 @@ class MatriculaRepository
         return $fila ? $this->hidratarMatricula($fila) : null;
     }
 
+
+
+    public function buscarPorIdParaActualizar(
+        int $idMatricula
+    ): ?Matricula {
+        $stmt = $this->pdo->prepare(
+            "SELECT *
+            FROM matriculas
+            WHERE id_matricula = :id_matricula
+            FOR UPDATE"
+        );
+
+        $stmt->execute([
+            ':id_matricula' => $idMatricula
+        ]);
+
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $fila
+            ? $this->hidratarMatricula($fila)
+            : null;
+    }
+
+
     public function buscarTodos(): array
     {
         $stmt = $this->pdo->query(

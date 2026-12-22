@@ -8,6 +8,7 @@ use App\repositories\CursoRepository;
 use App\repositories\ProfesorRepository;
 use App\repositories\AsignaturaRepository;
 use App\repositories\UsuarioRepository;
+use PDO;
 use App\exceptions\UsuarioNoAutenticadoException;
 use App\exceptions\OperacionNoAutorizadaException;
 use PDOException;
@@ -19,7 +20,8 @@ class CursoProfesorService
         private CursoRepository $cursoRepository,
         private ProfesorRepository $profesorRepository,
         private AsignaturaRepository $asignaturaRepository,
-        private UsuarioRepository $usuarioRepository
+        private UsuarioRepository $usuarioRepository,
+        private PDO $pdo
     ) {}
 
     private function exigirAdministrador(int $idSolicitante): void
@@ -56,6 +58,7 @@ class CursoProfesorService
             ->listarPorCurso($idCurso);
     }
 
+    
     public function asignarProfesor(
         int $idSolicitante,
         int $idCurso,
@@ -64,39 +67,66 @@ class CursoProfesorService
     ): void {
         $this->exigirAdministrador($idSolicitante);
 
-        $curso = $this->cursoRepository->buscarPorId($idCurso);
-        $profesor = $this->profesorRepository->buscarPorId($idProfesor);
-        $asignatura = $this->asignaturaRepository
-            ->buscarPorId($idAsignatura);
-
-        if ($curso === null || !$curso->estaActivo()) {
-            throw new \InvalidArgumentException(
-                'El curso no existe o está inactivo.'
+        if ($this->pdo->inTransaction()) {
+            throw new \LogicException(
+                'Ya existe una transacción activa.'
             );
         }
 
-        if ($profesor === null || !$profesor->estaActivo()) {
-            throw new \InvalidArgumentException(
-                'El profesor no existe o está inactivo.'
-            );
-        }
-
-        if ($asignatura === null || !$asignatura->estaActiva()) {
-            throw new \InvalidArgumentException(
-                'La asignatura no existe o está inactiva.'
-            );
-        }
+        $this->pdo->beginTransaction();
 
         try {
+            
+            // 1. Bloquear curso.
+            $curso = $this->cursoRepository
+                ->buscarPorIdParaActualizar($idCurso);
+
+            if ($curso === null || !$curso->estaActivo()) {
+                throw new \InvalidArgumentException(
+                    'El curso no existe o está inactivo.'
+                );
+            }
+
+            // 2. Bloquear asignatura.
+            $asignatura = $this->asignaturaRepository
+                ->buscarPorIdParaActualizar($idAsignatura);
+
+            if ($asignatura === null || !$asignatura->estaActiva()) {
+                throw new \InvalidArgumentException(
+                    'La asignatura no existe o está inactiva.'
+                );
+            }
+
+            // 3. Bloquear profesor.
+            $profesor = $this->profesorRepository
+                ->buscarPorIdParaActualizar($idProfesor);
+
+            if ($profesor === null || !$profesor->estaActivo()) {
+                throw new \InvalidArgumentException(
+                    'El profesor no existe o está inactivo.'
+                );
+            }
+
+            // 4. Crear asignación.
             $this->cursoProfesorRepository->crear(
                 $idCurso,
                 $idProfesor,
                 $idAsignatura
             );
 
-        } catch (PDOException $e) {
 
-            if (($e->errorInfo[1] ?? null) === 1062) {
+            $this->pdo->commit();
+
+        } catch (\Throwable $e) {
+
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            if (
+                $e instanceof PDOException &&
+                ($e->errorInfo[1] ?? null) === 1062
+            ) {
                 throw new \InvalidArgumentException(
                     'Este profesor ya imparte esa asignatura en el curso.',
                     0,
@@ -107,6 +137,7 @@ class CursoProfesorService
             throw $e;
         }
     }
+
 
 
     public function obtenerOpcionesAsignacion(int $idSolicitante): array

@@ -61,7 +61,7 @@ class MatriculaController
         $_SESSION['flash_success'] =
             'Matrícula registrada correctamente.';
 
-        header('Location: index.php?page=matriculas');
+        header('Location: index.php?page=dashboard&tab=matriculas');
         exit;
     }
 
@@ -110,7 +110,7 @@ class MatriculaController
         $_SESSION['flash_success'] =
             'Matrícula actualizada correctamente.';
 
-        header('Location: index.php?page=matriculas');
+        header('Location: index.php?page=dashboard&tab=matriculas');
         exit;
     }
 
