@@ -138,7 +138,7 @@ unset($_SESSION['flash_error']);
                 </div>
 
                 <div class="d-flex justify-content-end gap-2">
-                    <a href="index.php?page=profesores"
+                    <a href="index.php?page=dashboard&amp;tab=profesores"
                        class="btn btn-outline-secondary">
                         Cancelar
                     </a>

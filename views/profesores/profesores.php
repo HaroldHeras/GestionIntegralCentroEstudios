@@ -53,7 +53,7 @@
     <?php require __DIR__ . '/_tabla.php'; ?>
 
     <div class="mt-4">
-        <a href="index.php?page=dashboard" class="btn btn-outline-secondary">
+        <a href="index.php?page=dashboard&amp;tab=profesores" class="btn btn-outline-secondary">
             Volver al dashboard
         </a>
     </div>

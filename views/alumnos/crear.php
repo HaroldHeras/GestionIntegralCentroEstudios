@@ -97,7 +97,7 @@ $rutaFormulario = $esEdicion ? 'alumnos-editar' : 'alumnos-crear';
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h1 class="h3 mb-0"><?= $titulo ?></h1>
 
-        <a href="index.php?page=alumnos"
+        <a href="index.php?page=dashboard&amp;tab=alumnos"
            class="btn btn-outline-secondary">
             Volver
         </a>
@@ -213,7 +213,7 @@ $rutaFormulario = $esEdicion ? 'alumnos-editar' : 'alumnos-crear';
 
                 <div class="d-flex justify-content-end gap-2">
 
-                    <a href="index.php?page=alumnos"
+                    <a href="index.php?page=dashboard&amp;tab=alumnos"
                        class="btn btn-outline-secondary">
                         Cancelar
                     </a>

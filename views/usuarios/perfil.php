@@ -40,7 +40,7 @@
             <h1 class="h3 mb-0">Mi perfil</h1>
 
             <a
-                href="index.php?page=dashboard&tab=perfil"
+                href="index.php?page=dashboard&amp;tab=perfil"
                 class="btn btn-outline-secondary"
             >
                 Volver al dashboard

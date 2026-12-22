@@ -59,7 +59,7 @@ $rutaFormulario = $esEdicion ? 'asignaturas-editar' : 'asignaturas-crear';
 
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h1 class="h3 mb-0"><?= $titulo ?></h1>
-        <a href="index.php?page=asignaturas"
+        <a href="index.php?page=dashboard&amp;tab=asignaturas"
            class="btn btn-outline-secondary">
             Volver
         </a>
@@ -132,7 +132,7 @@ $rutaFormulario = $esEdicion ? 'asignaturas-editar' : 'asignaturas-crear';
                 <?php endif; ?>
 
                 <div class="d-flex justify-content-end gap-2">
-                    <a href="index.php?page=asignaturas"
+                    <a href="index.php?page=dashboard&amp;tab=asignaturas"
                        class="btn btn-outline-secondary">
                         Cancelar
                     </a>

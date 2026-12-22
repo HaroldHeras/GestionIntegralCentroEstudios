@@ -34,7 +34,7 @@ $esc = static fn($valor): string =>
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h1 class="h3 mb-0">Asignaciones docentes</h1>
 
-        <a href="index.php?page=cursos"
+        <a href="index.php?page=dashboard&amp;tab=cursos"
            class="btn btn-outline-secondary">
             Volver a cursos
         </a>

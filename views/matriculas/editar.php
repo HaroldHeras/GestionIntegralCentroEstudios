@@ -48,7 +48,7 @@ $estados = EstadoMatricula::cases();
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h1 class="h3 mb-0">Editar matrícula</h1>
 
-        <a href="index.php?page=matriculas"
+        <a href="index.php?page=dashboard&amp;tab=matriculas"
            class="btn btn-outline-secondary">
             Volver
         </a>
@@ -124,7 +124,7 @@ $estados = EstadoMatricula::cases();
                 </div>
 
                 <div class="d-flex justify-content-end gap-2">
-                    <a href="index.php?page=matriculas"
+                    <a href="index.php?page=dashboard&amp;tab=matriculas"
                        class="btn btn-outline-secondary">
                         Cancelar
                     </a>

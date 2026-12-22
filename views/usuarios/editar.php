@@ -28,7 +28,7 @@
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h1 class="h3 mb-0">Editar usuario</h1>
 
-        <a href="index.php?page=usuarios"
+        <a href="index.php?page=dashboard&amp;tab=usuarios"
            class="btn btn-outline-secondary">
             Volver
         </a>
@@ -177,7 +177,7 @@
                 </div>
 
                 <div class="d-flex justify-content-end gap-2">
-                    <a href="index.php?page=usuarios"
+                    <a href="index.php?page=dashboard&amp;tab=usuarios"
                        class="btn btn-outline-secondary">
                         Cancelar
                     </a>

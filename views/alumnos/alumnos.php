@@ -60,7 +60,7 @@ $esc = static fn($valor): string =>
     <?php require __DIR__ . '/_tabla.php'; ?>
 
     <div class="mt-4">
-        <a href="index.php?page=dashboard"
+        <a href="index.php?page=dashboard&amp;tab=alumnos"
            class="btn btn-outline-secondary">
             Volver al dashboard
         </a>

@@ -62,7 +62,7 @@ unset($_SESSION['flash_success'], $_SESSION['flash_error']);
     <?php require __DIR__ . '/_tabla.php'; ?>
 
     <div class="mt-4">
-        <a href="index.php?page=dashboard"
+        <a href="index.php?page=dashboard&amp;tab=notas"
            class="btn btn-outline-secondary">
             Volver al dashboard
         </a>
