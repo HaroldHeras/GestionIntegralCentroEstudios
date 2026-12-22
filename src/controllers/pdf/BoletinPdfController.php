@@ -11,6 +11,7 @@ class BoletinPdfController
         private BoletinPdfService $boletinPdfService
     ) {}
 
+    
     public function descargar(
         Usuario $solicitante,
         int $idMatricula
@@ -20,17 +21,27 @@ class BoletinPdfController
             $idMatricula
         );
 
-        $nombreArchivo = "boletin_matricula_{$idMatricula}.pdf";
+        $nombreArchivo = $this->boletinPdfService
+            ->obtenerNombreArchivo($idMatricula);
 
         header('Content-Type: application/pdf');
+
         header(
             'Content-Disposition: attachment; filename="' .
             $nombreArchivo . '"'
         );
+
         header('Content-Length: ' . strlen($pdf));
         header('Cache-Control: private, no-store');
 
         echo $pdf;
         exit;
     }
+
+
+
+    
+
+
+
 }

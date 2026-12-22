@@ -86,4 +86,57 @@ class BoletinPdfService
 
         return $dompdf->output();
     }
+
+
+    public function obtenerNombreArchivo(int $idMatricula): string
+    {
+        $matricula = $this->matriculaRepository
+            ->buscarPorId($idMatricula)
+            ?? throw new \InvalidArgumentException(
+                'La matrícula no existe.'
+            );
+
+        $alumno = $this->alumnoRepository
+            ->buscarPorId($matricula->getIdAlumno())
+            ?? throw new \RuntimeException(
+                'No se encuentra el alumno.'
+            );
+
+        $curso = $this->cursoRepository
+            ->buscarPorId($matricula->getIdCurso())
+            ?? throw new \RuntimeException(
+                'No se encuentra el curso.'
+            );
+
+        $nombre = $alumno->getNombre()
+            . '_' . $alumno->getApellidos();
+
+        $cursoNombre = $curso->getNombre();
+        $anio = $curso->getAnioAcademico();
+
+        // Normalizar caracteres para el nombre del archivo.
+        $normalizar = static function (string $texto): string {
+            $texto = iconv(
+                'UTF-8',
+                'ASCII//TRANSLIT//IGNORE',
+                $texto
+            );
+
+            $texto = preg_replace(
+                '/[^A-Za-z0-9_-]+/',
+                '_',
+                $texto === false ? '' : $texto
+            );
+
+            return trim($texto ?? '', '_-');
+        };
+
+        return 'boletin_matricula_'
+            . $normalizar($nombre)
+            . '_'
+            . $normalizar($cursoNombre)
+            . '_'
+            . $normalizar($anio)
+            . '.pdf';
+    }
 }
